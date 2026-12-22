@@ -108,7 +108,7 @@ HEAD = """<meta name="robots" content="noindex, nofollow">
 <meta name="apple-mobile-web-app-title" content="Dynasty">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0b1220">
-<script>window.startHash = location.hash.slice(1);</script>
+<script>window.startHash = location.hash.slice(1); window.startState = history.state;</script>
 """
 
 SW = """// Keeps the last copy of the app so it still opens with no signal. Live scores are never stored.
@@ -152,7 +152,7 @@ def write_site(html, data, payload):
     (SITE / "sw.js").write_text(SW, encoding="utf-8")
     (SITE / "version.json").write_text(json.dumps({"version": data["version"]}), encoding="utf-8")
     (SITE / "manifest.webmanifest").write_text(json.dumps({
-        "name": APP_NAME, "short_name": "Dynasty", "id": "./#week", "start_url": "./#live", "scope": "./", "display": "standalone",
+        "name": APP_NAME, "short_name": "Dynasty", "id": "./#week", "start_url": "./#team", "scope": "./", "display": "standalone",
         "background_color": "#0b1220", "theme_color": "#0b1220",
         "icons": [{"src": f"icon-{s}.png", "sizes": f"{s}x{s}", "type": "image/png"} for s in (192, 512)]}), encoding="utf-8")
     for s in (180, 192, 512):

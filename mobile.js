@@ -86,8 +86,9 @@
   const box = (title, id, note = "") => el("div", "card", `<h2>${title}</h2>${note ? `<p class="note">${note}</p>` : ""}<div id="${id}"></div>`);
   const srcControls = $("value-src").closest(".controls");
 
-  screen("live", "Live", $("stale"), card("matchups"), card("t-odds"), $("recap-card"));
-  screen("team", "My Team", $("my-warn"), box("Lineup check", "tm-line"), box("Roster", "tm-roster", "The number on the right is this week's projection. Tap a player for values and season points."), card("t-fa-drops"), box("Your future picks", "tm-picks"));
+  screen("live", "Live", card("matchups"), card("t-odds"), $("recap-card"));
+  const strip = el("button", "strip"); strip.type = "button"; strip.hidden = true;   // your matchup at a glance; opens Live
+  screen("team", "My Team", $("stale"), strip, $("my-warn"), box("Lineup check", "tm-line"), box("Roster", "tm-roster", "The number on the right is this week's projection. Tap a player for values and season points."), card("t-fa-drops"), box("Your future picks", "tm-picks"));
   const search = el("div", "", `<div class="controls"><input type="search" id="pl-q" placeholder="Search every player..." aria-label="Search every player" style="width:100%"></div>`);
   const found = box("Search results", "pl-found"); found.hidden = true;
   $("fa-q").hidden = true;   // the search box at the top covers it
@@ -127,8 +128,9 @@
   main.prepend(search, segBox, found, srcControls);
 
   // ================= moving around (the phone's Back button works because each screen is a history step)
-  const TABS5 = [["live", "Live", '<circle cx="12" cy="12" r="2.5"/><path d="M7.5 7.5a6.4 6.4 0 0 0 0 9M16.500 7.500a6.400 6.400 0 0 1 0 9M4.500 4.500a10.600 10.600 0 0 0 0 15M19.500 4.500a10.600 10.600 0 0 1 0 15"/>'],
-    ["team", "My Team", '<path d="M8 4 3 7l2 4 2-1v10h10V10l2 1 2-4-5-3a4 4 0 0 1-8 0z"/>'],
+  const HOME = "team";   // the screen the app opens on
+  const TABS5 = [["team", "My Team", '<path d="M8 4 3 7l2 4 2-1v10h10V10l2 1 2-4-5-3a4 4 0 0 1-8 0z"/>'],
+    ["live", "Live", '<circle cx="12" cy="12" r="2.5"/><path d="M7.5 7.5a6.4 6.4 0 0 0 0 9M16.500 7.500a6.400 6.400 0 0 1 0 9M4.500 4.500a10.600 10.600 0 0 0 0 15M19.500 4.500a10.600 10.600 0 0 1 0 15"/>'],
     ["players", "Players", '<circle cx="10.500" cy="10.500" r="6.500"/><path d="m15.500 15.500 5 5"/>'],
     ["trades", "Trades", '<path d="M4 8h15l-4-4M20 16H5l4 4"/>'],
     ["league", "League", '<path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4c0 3 1 5 3.500 5M17 6h3c0 3-1 5-3.500 5M12 14v4M8 20h8"/>']];
@@ -156,7 +158,7 @@
     runSearch();
     scrollTo(0, scroll);
   }
-  function go(name, replace){ if (!screens[name]) name = "live";
+  function go(name, replace){ if (!screens[name]) name = HOME;
     if (name === now) { scrollTo({top: 0, behavior: "smooth"}); return; }
     if (now) scrolls[now] = scrollY;
     if (!replace) depth++;
@@ -247,13 +249,30 @@
     });
     document.querySelectorAll("#matchups .lrow .chip").forEach(x => { const p = x.textContent; x.outerHTML = tag(p); });
   }
+  // the score strip on My Team: you on the left, your opponent on the right
+  let stripWas = null;
+  function drawStrip(){
+    const m = D.matchups.find(m => m.team_a === D.me || m.team_b === D.me);
+    strip.hidden = !m; if (!m) return;
+    const [me, them] = m.team_a === D.me ? ["team_a", "team_b"] : ["team_b", "team_a"], n = (s, k) => +m[s + k] || 0;
+    const side = s => `<span><span class="nm">${esc(m[s])}</span><b>${n(s, "_projected").toFixed(1)} </b><small>expected · ${n(s, "_live_points").toFixed(1)} scored</small></span>`;
+    const win = n(me, "_win_pct"), status = $("live-status"), now = [n(me, "_projected"), n(them, "_projected")];
+    strip.innerHTML = `<span class="top"><span>${esc([`Week ${m.week}`, m.game !== "Regular season" && m.game].filter(Boolean).join(" · "))}</span><span class="st ${status.classList.contains("islive") ? "islive" : ""}">${status.classList.contains("islive") ? "● Live" : ""}</span></span>
+      <span class="sides">${side(me)}${side(them)}</span><span class="split"><i class="you" style="width:${win}%"></i><i></i></span>
+      <span class="top"><span>${win.toFixed(0)}% to win</span><span class="go">See lineups ›</span></span>`;
+    if (stripWas && !still.matches && !document.hidden) strip.querySelectorAll(".sides b").forEach((b, i) => { if (stripWas[i] !== now[i]) countTo(b.firstChild, stripWas[i], now[i]); });
+    stripWas = now;
+  }
+  strip.onclick = () => go("live");
+  new MutationObserver(drawStrip).observe($("live-status"), {childList: true, attributes: true, attributeFilter: ["class"]});   // when games start or end
+
   const drawMatchups = renderMatchups; let first = true;
   renderMatchups = function(){
     const mine = m => m.team_a === D.me || m.team_b === D.me;
     D.matchups.sort((a, b) => mine(b) - mine(a));
     const top = D.matchups[0];
     if (top && mine(top) && top.lineups && first) { openLineups.add(top.team_a + "|" + top.team_b); first = false; }   // your lineup starts open
-    drawMatchups(); dressMatchups();
+    drawMatchups(); dressMatchups(); drawStrip();
     const c = document.querySelector("#matchups .mgrid > div"); if (c && top && mine(top)) c.classList.add("big");
     const h = $("week-title"), label = top ? `Week ${top.week}` : "This week";
     if (h.firstChild && h.firstChild.nodeType === 3) h.firstChild.data = label; else h.prepend(label);
@@ -273,8 +292,9 @@
 
   renderAll();
   tidy(document);
-  const start = window.startHash || "", name = OLD[start] || start;
-  depth = (history.state && history.state.depth) || 0;   // kept when the page reloads itself
-  history.replaceState({depth}, "", "#" + (screens[name] ? name : "live"));
-  show(screens[name] ? name : "live");
+  // a fresh launch opens HOME, even from icons added when the app's start address was #week or #live; a reload stays put
+  const start = window.startHash || "", fresh = !window.startState && ["", "week", "live"].includes(start), name = fresh ? HOME : OLD[start] || start;
+  depth = (window.startState && window.startState.depth) || 0;   // kept when the page reloads itself
+  history.replaceState({depth}, "", "#" + (screens[name] ? name : HOME));
+  show(screens[name] ? name : HOME);
 }

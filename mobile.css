@@ -93,6 +93,11 @@ input::placeholder{color:var(--text2)} #bar h1{font-size:20px;font-weight:700} #
 .split{grid-column:1/-1;display:flex;gap:3px;height:8px} .split i{border-radius:4px;background:#51658f;min-width:4px} .split i:first-child{transition:width .7s cubic-bezier(.2,.7,.2,1)} .split i:last-child{flex:1}
 .split .you{background:var(--gold)} .split .fav{background:#9aa8c2} .mcard .split{margin-top:2px}
 
+.strip{display:block;width:100%;text-align:left;background:var(--raised);border-color:var(--raised);border-radius:14px;padding:12px 14px;margin-bottom:12px} .strip[hidden]{display:none}
+.strip .top{display:flex;justify-content:space-between;gap:10px;font-size:13px;color:var(--text2)} .strip .islive{color:var(--good);font-weight:600} .strip .go{color:var(--gold);font-weight:600}
+.strip .sides{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:6px 0 8px} .strip .sides>span:last-child{text-align:right} .strip .nm{display:block;font-weight:600}
+.strip b{display:block;font-size:30px;line-height:1.15;font-weight:700;font-variant-numeric:tabular-nums} .strip small{font-size:13px;color:var(--text2)} .strip .split{margin-bottom:7px} .strip:active{background:#223458}
+
 /* motion */
 @keyframes rise{from{opacity:0;transform:translateY(6px)}} @keyframes fade{from{opacity:0}}
 .screen.on{animation:rise .22s ease-out} details[open]>.more,.lineup[open]>.lrow{animation:fade .2s ease-out}
