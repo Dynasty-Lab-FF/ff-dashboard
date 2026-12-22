@@ -133,6 +133,7 @@
 
   const playing = () => state.games && Object.values(state.games).some(g => g.phase === "in");
   function status(){
+    $("live-status").classList.toggle("islive", !state.failed && !!playing());
     const t = state.okAt ? state.okAt.toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}) : "";
     $("live-status").textContent = state.failed ? (t ? `Couldn't refresh. Showing scores from ${t}.` : "Live scores aren't available right now. Showing this morning's numbers.")
       : !state.week ? "" : playing() ? `● Live · updated ${t}` : `Updated ${t} · no games being played right now`;

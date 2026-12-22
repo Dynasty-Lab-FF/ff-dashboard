@@ -8,6 +8,8 @@
   const comma = v => num(v) ? (+v).toLocaleString() : "";
   const dec = v => num(v) ? (+v).toFixed(1) : "–";
   const dot = (...parts) => parts.filter(p => p !== "" && p != null && p !== false).join(" · ");
+  // colored position tag; FLEX and anything else stay gray
+  const tag = p => `<span class="pos ${POS.includes(p) ? p : ""}">${esc(p)}</span>`;
   const inj = r => r.injury_status ? `<span class="warn">${esc(r.injury_status)}</span>` : "";
 
   // ================= rows instead of tables
@@ -18,32 +20,34 @@
     "t-recap": {t: r => esc(r.award), s: r => `${r.manager.split(", ").map(n => mlink(n)).join(", ")} – ${esc(r.detail)}`, used: ["award", "manager", "detail"], n: 20},
     "t-lineups": {t: M, s: r => r.warnings ? `<span class="warn">⚠ ${esc(r.warnings)}</span>` : "", r: r => [+r.possible_gain > 0 ? `<span class="up">+${esc(r.possible_gain)}</span>` : "0", "possible gain"], used: ["manager", "possible_gain", "warnings"], n: 10},
     "t-odds": {t: M, s: r => dot(esc(r.record), esc(r.status || "")), r: r => [r.title_pct + "%", "win title"], used: ["manager", "record", "status", "title_pct"], n: 5},
-    "t-tips": {t: r => esc(r.player), s: r => dot(esc(r.position), esc(r.nfl_team)), r: r => [comma(r.times_added), "adds"], used: ["player", "position", "nfl_team", "times_added"], n: 10},
-    "t-drops": {t: r => esc(r.player), s: r => dot(esc(r.position), "on " + mlink(r.manager)), r: r => [comma(r.times_dropped), "drops"], used: ["player", "position", "manager", "times_dropped"], n: 10},
-    "t-fa-top": {t: r => esc(r.player), s: r => dot(`<b>${esc(r.fit)}</b>`, esc(r.position), esc(r.nfl_team), inj(r)), r: r => +r.projected_this_week ? [dec(r.projected_this_week), "proj"] : [comma(r.value), "value"], used: ["player", "fit"], n: 5},
-    "t-fa": {t: r => esc(r.player), s: r => dot(esc(r.position), esc(r.nfl_team), r.opponent ? "vs " + esc(r.opponent) : "", inj(r)), r: r => [dec(r.projected_this_week), "proj"], used: ["player", "opponent"], n: 10, sort: 1},
-    "t-fa-drops": {t: r => esc(r.player), s: r => dot(esc(r.position), esc(r.nfl_team), r.age && "age " + esc(r.age), inj(r)), r: r => [comma(r.value), "value"], used: ["player", "value"], n: 5},
+    "t-tips": {t: r => esc(r.player), s: r => dot(esc(r.nfl_team)), r: r => [comma(r.times_added), "adds"], used: ["player", "position", "nfl_team", "times_added"], n: 10},
+    "t-drops": {t: r => esc(r.player), s: r => dot("on " + mlink(r.manager)), r: r => [comma(r.times_dropped), "drops"], used: ["player", "position", "manager", "times_dropped"], n: 10},
+    "t-fa-top": {t: r => esc(r.player), s: r => dot(`<b>${esc(r.fit)}</b>`, esc(r.nfl_team), inj(r)), r: r => +r.projected_this_week ? [dec(r.projected_this_week), "proj"] : [comma(r.value), "value"], used: ["player", "fit"], n: 5},
+    "t-fa": {t: r => esc(r.player), s: r => dot(esc(r.nfl_team), r.opponent ? "vs " + esc(r.opponent) : "", inj(r)), r: r => [dec(r.projected_this_week), "proj"], used: ["player", "opponent"], n: 10, sort: 1},
+    "t-fa-drops": {t: r => esc(r.player), s: r => dot(esc(r.nfl_team), r.age && "age " + esc(r.age), inj(r)), r: r => [comma(r.value), "value"], used: ["player", "value"], n: 5},
     "t-faab": {t: M, s: r => +r.open_spots ? `${esc(r.open_spots)} open roster spot${r.open_spots === "1" ? "" : "s"}` : "roster full", r: r => ["$" + esc(r.faab_left), "left"], used: ["manager", "faab_left", "open_spots"], n: 10},
-    "t-buy": {t: r => esc(r.player), s: r => dot(esc(r.position), mlink(r.manager)), r: r => ["+" + r.gap_pct + "%", "experts higher"], used: ["player", "position", "manager", "gap_pct"], n: 10},
-    "t-sell": {t: r => esc(r.player), s: r => dot(esc(r.position), mlink(r.manager)), r: r => [r.gap_pct + "%", "experts lower"], used: ["player", "position", "manager", "gap_pct"], n: 10},
+    "t-risers": {t: r => esc(r.player), s: r => dot(mlink(r.manager), "now " + comma(r.value_now)), r: r => [`<span class="up">+${comma(r.change_30_days)}</span>`, "30 days"], used: ["player", "position", "manager", "value_now", "change_30_days"], n: 15},
+    "t-fallers": {t: r => esc(r.player), s: r => dot(mlink(r.manager), "now " + comma(r.value_now)), r: r => [`<span class="down">${comma(r.change_30_days)}</span>`, "30 days"], used: ["player", "position", "manager", "value_now", "change_30_days"], n: 15},
+    "t-buy": {t: r => esc(r.player), s: r => dot(mlink(r.manager)), r: r => ["+" + r.gap_pct + "%", "experts higher"], used: ["player", "position", "manager", "gap_pct"], n: 10},
+    "t-sell": {t: r => esc(r.player), s: r => dot(mlink(r.manager)), r: r => [r.gap_pct + "%", "experts lower"], used: ["player", "position", "manager", "gap_pct"], n: 10},
     "t-ideas": {t: r => "Get " + esc(r.you_get), s: r => `Give ${esc(r.you_give)}<br>with ${mlink(r.partner)}`, r: r => [r.gap_pct + "%", "gap"], used: ["you_get", "you_give", "partner", "gap_pct"], n: 10},
     "t-teamvalues": {lead: r => r.rank, t: M, s: r => esc(r.most_valuable_player), r: r => [comma(r.total_value), "total"], used: ["rank", "manager", "most_valuable_player", "total_value"], n: 10},
     "t-ages": {t: M, s: r => `production-weighted ${esc(r.production_weighted_age)}`, r: r => [r.avg_age, "avg age"], used: ["manager", "avg_age", "production_weighted_age"], n: 10},
     "t-future": {t: M, r: r => [r.total, "picks"], used: ["manager", "total"], n: 10, long: 1},
     "t-standings": {t: M, s: r => dot(recStr(r), `${r.championships} title${r.championships === "1" ? "" : "s"}`, `${r.playoff_appearances} playoffs`), r: r => [(r.win_pct * 100).toFixed(1) + "%", "wins"], used: ["manager", "wins", "losses", "ties", "win_pct", "championships", "playoff_appearances"], n: 14, sort: 1},
-    "t-seasons": {t: M, s: r => dot(r.season, recStr(r), r.final_result === "CHAMPION" ? '<b class="up">Champion</b>' : esc(r.final_result)), r: r => [Math.round(r.points_for).toLocaleString(), "points"], used: ["manager", "season", "wins", "losses", "points_for", "final_result"], n: 14, sort: 1},
-    "prof-seasons": {t: r => esc(r.season), s: r => dot(esc(r.team_name), r.final_result === "CHAMPION" ? '<b class="up">Champion</b>' : esc(r.final_result)), r: r => [recStr(r), "record"], used: ["season", "team_name", "wins", "losses", "final_result"], n: 10},
+    "t-seasons": {t: M, s: r => dot(r.season, recStr(r), r.final_result === "CHAMPION" ? '<b class="gold">Champion</b>' : esc(r.final_result)), r: r => [Math.round(r.points_for).toLocaleString(), "points"], used: ["manager", "season", "wins", "losses", "points_for", "final_result"], n: 14, sort: 1},
+    "prof-seasons": {t: r => esc(r.season), s: r => dot(esc(r.team_name), r.final_result === "CHAMPION" ? '<b class="gold">Champion</b>' : esc(r.final_result)), r: r => [recStr(r), "record"], used: ["season", "team_name", "wins", "losses", "final_result"], n: 10},
     "t-trades": {t: r => dot(esc(r.date), esc(r.verdict)), s: r => [1, 2, 3].filter(i => r["manager_" + i]).map(i => `<b>${mlink(r["manager_" + i])}</b> got ${esc(r["manager_" + i + "_received"])}`).join("<br>"), used: ["date", "manager_1", "manager_2", "manager_3"], n: 8, sort: 1},
     "t-picks": {t: r => `${esc(r.season)} round ${esc(r.round)}`, s: r => `${mlink(r.original_owner)} → ${mlink(r.final_owner)}${r.became ? "<br>" + esc(r.became) : ""}`, used: ["season", "round", "original_owner", "final_owner", "became"], n: 8},
-    "t-drafts": {t: r => esc(r.player), s: r => dot(esc(r.position), `${esc(r.season)} ${esc(r.draft)} ${esc(r.pick)}`, mlink(r.manager)), r: r => [Math.round(r.started_points_for_drafter).toLocaleString(), "started pts"], used: ["player", "position", "season", "draft", "pick", "manager", "started_points_for_drafter"], n: 15, sort: 1},
+    "t-drafts": {t: r => esc(r.player), s: r => dot(`${esc(r.season)} ${esc(r.draft)} ${esc(r.pick)}`, mlink(r.manager)), r: r => [Math.round(r.started_points_for_drafter).toLocaleString(), "started pts"], used: ["player", "position", "season", "draft", "pick", "manager", "started_points_for_drafter"], n: 15, sort: 1},
     "t-waivers": {t: M, s: r => dot(r.season, `${r.waiver_claims} claims`, `${r.free_agent_adds} free agents`), r: r => ["$" + esc(r.faab_spent), "spent"], used: ["season", "manager", "waiver_claims", "free_agent_adds", "faab_spent"], n: 10, sort: 1},
     "t-bids": {t: r => esc(r.added), s: r => dot(mlink(r.manager), `${esc(r.season)} week ${esc(r.week)}`), r: r => ["$" + esc(r.bid), "bid"], used: ["added", "manager", "season", "week", "bid"], n: 5},
   };
   const chosen = {};   // what the viewer picked for each list: sort column, direction, show all
 
   // one row: extra = [[label, html], ...] shown when it's tapped
-  function rowHtml({lead, title, sub, right, extra, me, long}){
-    const inner = `${lead !== undefined ? `<span class="lead">${esc(lead)}</span>` : ""}<div class="main"><div class="ttl">${title}</div>${sub ? `<div class="sb">${sub}</div>` : ""}</div>
+  function rowHtml({lead, pos, title, sub, right, extra, me, long}){
+    const inner = `${lead !== undefined ? `<span class="lead">${esc(lead)}</span>` : pos ? tag(pos) : ""}<div class="main"><div class="ttl">${title}</div>${sub ? `<div class="sb">${sub}</div>` : ""}</div>
       ${right ? `<div class="rt">${right[0]}<small>${esc(right[1])}</small></div>` : ""}`;
     const x = (extra || []).filter(e => e[1] !== "" && e[1] != null);
     if (!x.length) return `<div class="row ${me ? "mine" : ""}">${inner}</div>`;
@@ -64,7 +68,7 @@
       const shown = pick.all ? list : list.slice(0, look.n);
       const sorter = look.sort && rows.length > 5 ? `<div class="sortby"><label for="sort-${id}">Sort by</label><select id="sort-${id}">${cols.map(c => `<option value="${c.k}" ${c.k === key ? "selected" : ""}>${esc(c.l)}</option>`).join("")}</select><button type="button" aria-label="Reverse the order">${dir > 0 ? "↑" : "↓"}</button></div>` : "";
       box.innerHTML = sorter + (list.length ? `<div class="rows">${shown.map(r => rowHtml({
-        lead: look.lead && look.lead(r), title: look.t(r), sub: look.s && look.s(r), me: opts.me && opts.me(r), long: look.long,
+        lead: look.lead ? look.lead(r) : undefined, pos: r.position, title: look.t(r), sub: look.s && look.s(r), me: opts.me && opts.me(r), long: look.long,
         right: sortCol ? [cell(sortCol, r) || "–", sortCol.l] : look.r && look.r(r),
         extra: cols.filter(c => !look.used.includes(c.k)).map(c => [c.l, cell(c, r)])})).join("")}</div>` : '<p class="small">Nothing to show.</p>')
         + (list.length > shown.length ? `<button type="button" class="showall">Show all ${list.length}</button>` : "");
@@ -173,7 +177,7 @@
     const order = {starter: 0, bench: 1, IR: 2, taxi: 3}, label = {starter: "Starters", bench: "Bench", IR: "Injured reserve", taxi: "Taxi squad"};
     const pos = p => (POS.indexOf(p) + 9) % 9;
     $("tm-roster").innerHTML = Object.keys(order).map(slot => { const g = mine.filter(r => r.slot === slot).sort((a, b) => pos(a.position) - pos(b.position) || (proj[b.player_id] || 0) - (proj[a.player_id] || 0));
-      return g.length ? `<div class="grp">${label[slot]} (${g.length})</div><div class="rows">${g.map(r => rowHtml({title: esc(r.player), sub: dot(esc(r.position), esc(r.nfl_team), r.age && "age " + esc(r.age), inj(r)),
+      return g.length ? `<div class="grp">${label[slot]} (${g.length})</div><div class="rows">${g.map(r => rowHtml({pos: r.position, title: esc(r.player), sub: dot(esc(r.nfl_team), r.age && "age " + esc(r.age), inj(r)),
         right: wk ? [dec(proj[r.player_id] || 0), "proj"] : [comma(r.blend_value), "value"],
         extra: [["Dynasty value (blend)", comma(r.blend_value)], ["Market value", comma(r.dynasty_value)], ["Expert value", comma(r.expert_value)], ["Points this season", dec(r.season_total_points)], ["Points in your lineup", dec(r.season_started_points)]]})).join("")}</div>` : ""; }).join("");
     const ord = n => ({1: "1st", 2: "2nd", 3: "3rd"}[n] || n + "th"), years = {};
@@ -194,8 +198,8 @@
     const rest = Object.entries(D.live.players).filter(([id, p]) => !listed.has(id) && !have.has(id) && p[0].toLowerCase().includes(q))
       .map(([id, p]) => ({player_id: id, player: p[0], position: p[1], nfl_team: p[2], injury_status: p[3], manager: "", val: 0}));
     const wk = Object.keys(D.live.proj)[0], proj = D.live.proj[wk] || {}, list = [...all, ...rest];
-    $("pl-found").innerHTML = list.length ? `<div class="rows">${list.slice(0, 25).map(r => rowHtml({title: esc(r.player), me: r.manager === D.me,
-      sub: dot(esc(r.position), esc(r.nfl_team), r.manager ? mlink(r.manager) : '<b class="up">Free agent</b>', inj(r)), right: [r.val ? comma(r.val) : "–", "value"],
+    $("pl-found").innerHTML = list.length ? `<div class="rows">${list.slice(0, 25).map(r => rowHtml({pos: r.position, title: esc(r.player), me: r.manager === D.me,
+      sub: dot(esc(r.nfl_team), r.manager ? mlink(r.manager) : '<b class="up">Free agent</b>', inj(r)), right: [r.val ? comma(r.val) : "–", "value"],
       extra: [[`Projected week ${wk}`, wk ? dec(proj[r.player_id] || 0) : ""], ["Last 3 games", esc(r.last_games || "")], ["Points this season", r.manager ? dec(r.season_total_points) : ""], ["Age", esc(r.age || "")]]})).join("")}</div>${list.length > 25 ? '<p class="small">Showing the first 25. Type more of the name.</p>' : ""}`
       : '<p class="small">No player found with that name.</p>';
   }
@@ -222,13 +226,34 @@
     b.onclick = () => b.setAttribute("aria-expanded", n.classList.toggle("show")); h.append(b); }); }
   const after = (fn, then) => function(...a){ fn.apply(this, a); then(); };
 
+  // scores count up (or down) to their new value, and win bars slide, when a refresh changes them
+  const still = matchMedia("(prefers-reduced-motion: reduce)"), shown = {};
+  function countTo(node, from, to){
+    const t0 = performance.now(), step = t => { const f = Math.min(1, (t - t0) / 700), e = 1 - (1 - f) ** 3;
+      node.data = (from + (to - from) * e).toFixed(1) + " "; if (f < 1 && node.isConnected) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  }
+  function dressMatchups(){
+    document.querySelectorAll("#matchups .mcard").forEach((c, i) => {
+      const m = D.matchups[i], p = +m.team_a_win_pct, key = m.team_a + "|" + m.team_b, old = shown[key], move = old && !still.matches && !document.hidden;
+      c.querySelectorAll(".track").forEach(t => t.remove());
+      const who = m.team_a === D.me ? "a" : m.team_b === D.me ? "b" : "";
+      const bar = el("div", "split", `<i class="${who === "a" ? "you" : !who && p >= 50 ? "fav" : ""}"></i><i class="${who === "b" ? "you" : !who && p < 50 ? "fav" : ""}"></i>`);
+      const a = bar.firstChild; a.style.width = (move ? old.p : p) + "%"; c.append(bar);
+      if (move && old.p !== p) { a.getBoundingClientRect(); a.style.width = p + "%"; }
+      const now = [+m.team_a_projected, +m.team_b_projected];
+      c.querySelectorAll(".mproj").forEach((s, j) => { if (move && old.now[j] !== now[j]) countTo(s.firstChild, old.now[j], now[j]); });
+      shown[key] = {p, now};
+    });
+    document.querySelectorAll("#matchups .lrow .chip").forEach(x => { const p = x.textContent; x.outerHTML = tag(p); });
+  }
   const drawMatchups = renderMatchups; let first = true;
   renderMatchups = function(){
     const mine = m => m.team_a === D.me || m.team_b === D.me;
     D.matchups.sort((a, b) => mine(b) - mine(a));
     const top = D.matchups[0];
     if (top && mine(top) && top.lineups && first) { openLineups.add(top.team_a + "|" + top.team_b); first = false; }   // your lineup starts open
-    drawMatchups();
+    drawMatchups(); dressMatchups();
     const c = document.querySelector("#matchups .mgrid > div"); if (c && top && mine(top)) c.classList.add("big");
     const h = $("week-title"), label = top ? `Week ${top.week}` : "This week";
     if (h.firstChild && h.firstChild.nodeType === 3) h.firstChild.data = label; else h.prepend(label);

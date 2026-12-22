@@ -72,7 +72,7 @@ def prepare(data, reports):
 
 # ---------------------------------------------------------------- icon (drawn here, so there's no image to copy)
 def icon_png(size):
-    """A football on a blue background."""
+    """A gold football on a navy background."""
     rows = []
     for y in range(size):
         row = bytearray([0])
@@ -82,16 +82,16 @@ def icon_png(size):
                 u, v = (x + dx) / size - .5, (y + dy) / size - .5
                 a, b = (u - v) * .7071, (u + v) * .7071                       # tilt 45 degrees
                 a, b = b, a
-                c = (24, 88, 168)
+                c = (27, 42, 74)
                 edge = .16 * (1 - (a / .34) ** 2) if abs(a) < .34 else -1
                 if abs(b) < edge * 1.25:
-                    c = (150, 78, 38)
+                    c = (255, 197, 61)
                     if .20 < abs(a) < .235:
-                        c = (255, 255, 255)
+                        c = (27, 42, 74)
                     elif abs(b) < .011 and abs(a) < .12:
-                        c = (255, 255, 255)
+                        c = (27, 42, 74)
                     elif abs(b) < .045 and min(abs(a - t) for t in (-.09, -.03, .03, .09)) < .009:
-                        c = (255, 255, 255)
+                        c = (27, 42, 74)
                 r = [p + q for p, q in zip(r, c)]
             row += bytes(p // 4 for p in r)
         rows.append(bytes(row))
@@ -107,8 +107,7 @@ HEAD = """<meta name="robots" content="noindex, nofollow">
 <link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-title" content="Dynasty">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="theme-color" content="#f6f6f4" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#111111" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#0b1220">
 <script>window.startHash = location.hash.slice(1);</script>
 """
 
@@ -154,7 +153,7 @@ def write_site(html, data, payload):
     (SITE / "version.json").write_text(json.dumps({"version": data["version"]}), encoding="utf-8")
     (SITE / "manifest.webmanifest").write_text(json.dumps({
         "name": APP_NAME, "short_name": "Dynasty", "id": "./#week", "start_url": "./#live", "scope": "./", "display": "standalone",
-        "background_color": "#111111", "theme_color": "#111111",
+        "background_color": "#0b1220", "theme_color": "#0b1220",
         "icons": [{"src": f"icon-{s}.png", "sizes": f"{s}x{s}", "type": "image/png"} for s in (192, 512)]}), encoding="utf-8")
     for s in (180, 192, 512):
         (SITE / f"icon-{s}.png").write_bytes(icon_png(s))

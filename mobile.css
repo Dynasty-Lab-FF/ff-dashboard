@@ -1,4 +1,11 @@
 /* mobile.css - the phone app's layout (loaded after the dashboard's own styles; see mobile.js) */
+
+/* "Primetime" colors: always dark navy with gold. Change the look here.
+   --gold = highlights; --s1 / --s2 = chart colors (checked for color-blind safety on --surface) */
+:root:root{color-scheme:dark;--bg:#0b1220;--surface:#141d30;--raised:#1b2a4a;--text:#f1f4fa;--text2:#9aa8c2;--line:#26324a;--grid:#26324a;
+ --gold:#ffc53d;--on-gold:#1d1503;--s1:#c98a0f;--s2:#4f8fee;--good:#5fdba7;--bad:#ff8f8f;--accent-bg:#1d2a45;
+ --warn-bg:#33270f;--warn-line:#8a6420;--warn-text:#f2c97a}
+
 body{padding:0;font-size:15px;-webkit-tap-highlight-color:transparent}
 body>header,body>nav#nav,main>section{display:none!important}
 main{max-width:640px;margin:0 auto;padding:calc(56px + env(safe-area-inset-top)) 12px calc(84px + env(safe-area-inset-bottom))}
@@ -14,14 +21,14 @@ main{max-width:640px;margin:0 auto;padding:calc(56px + env(safe-area-inset-top))
 #tabs div{max-width:640px;margin:0 auto;display:grid;grid-template-columns:repeat(5,1fr)}
 #tabs button{border:0;border-radius:0;background:none;height:58px;padding:0;font-size:12px;color:var(--text2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
 #tabs svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-#tabs button.on{color:var(--s1);font-weight:650}
-button:focus-visible,summary:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--s1);outline-offset:1px}
+#tabs button.on{color:var(--gold);font-weight:650}
+button:focus-visible,summary:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
 
 /* row of choices at the top of Players and Trades */
 .segs{display:flex;gap:6px;overflow-x:auto;margin:0 -12px 12px;padding:2px 12px;scrollbar-width:none}
 .segs::-webkit-scrollbar{display:none}
 .segs button{flex:none;min-height:40px;border-radius:999px;padding:0 15px;font-size:14px}
-.segs button.on{background:var(--text);border-color:var(--text);color:var(--bg);font-weight:600}
+.segs button.on{background:var(--gold);border-color:var(--gold);color:var(--on-gold);font-weight:600}
 
 /* cards */
 .card{padding:14px;margin-bottom:12px;border-radius:12px} .grid2{display:block;margin:0}
@@ -54,7 +61,8 @@ summary.row{cursor:pointer} summary.row::-webkit-details-marker{display:none}
 
 /* live matchups */
 .mgrid{display:block} .mgrid>div{margin-bottom:14px} .mgrid>div:last-child{margin-bottom:0}
-.mcard{padding:12px} .big .mcard{border:2px solid var(--s1);padding:14px 12px} .big .mproj{font-size:32px;line-height:1.15}
+.mcard{padding:12px} .mcard{grid-template-columns:1fr 1fr;gap:10px 16px;align-items:start} .vs{display:none} .mside:nth-of-type(3){text-align:right}
+.big .mcard{background:var(--raised);border-color:var(--raised);border-radius:14px;padding:16px 14px} .big .mproj{font-size:36px;line-height:1.15;font-weight:700}
 .mproj .small{display:block;font-weight:400;font-size:12.5px} .lineup summary{min-height:42px;display:flex;align-items:center;gap:6px}
 .lineup summary::before{content:"›";font-size:18px;transition:transform .15s} .lineup[open] summary::before{transform:rotate(90deg)}
 .lineup summary::-webkit-details-marker{display:none} .lrow{font-size:14px;gap:4px;padding:7px 0} .lp{display:block} .lp b{display:block;font-size:15px} .lrow .lp:last-child{text-align:right}
@@ -71,5 +79,23 @@ summary.row{cursor:pointer} summary.row::-webkit-details-marker{display:none}
 #calc-a-list,#calc-b-list{max-height:270px!important;overflow:auto;border:1px solid var(--line);border-radius:8px;margin-bottom:12px}
 #calc-a-list label,#calc-b-list label{display:block;padding:5px 0}
 #calc-verdict{position:sticky;bottom:calc(66px + env(safe-area-inset-bottom));background:var(--accent-bg);border-radius:8px;padding:10px 12px}
-@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* Primetime details */
+#live-status{margin-bottom:10px}
+.up{color:var(--good)} .down{color:var(--bad)} .gold{color:var(--gold)} .h2h td.w{color:var(--good)} .h2h td.l{color:var(--bad)}
+.pill.champ{border-color:var(--gold);color:var(--gold)} a.mgr{border-bottom-color:#55658a} a.mgr:hover{color:var(--gold);border-bottom-color:var(--gold)}
+.card,.tile{border-radius:14px} .tile .v{font-weight:700} button:hover{border-color:var(--gold)} input[type=checkbox]{accent-color:var(--gold)}
+input::placeholder{color:var(--text2)} #bar h1{font-size:20px;font-weight:700} #back,.info{color:var(--gold)} #live-status.islive{color:var(--good);font-weight:600}
+.chip{border-color:transparent;background:var(--raised);color:var(--gold);padding:2px 10px;font-weight:600}
+.pos{flex:none;width:36px;text-align:center;font-size:12px;font-weight:650;line-height:22px;border-radius:6px;background:#26324a;color:#c3cde0}
+.pos.QB{background:#4a2036;color:#ff9dbb} .pos.RB{background:#133f3a;color:#6fe0c5} .pos.WR{background:#173a63;color:#8cc4ff} .pos.TE{background:#4a3413;color:#ffcb7a}
+.lrow .pos{width:44px;justify-self:center}
+.split{grid-column:1/-1;display:flex;gap:3px;height:8px} .split i{border-radius:4px;background:#51658f;min-width:4px} .split i:first-child{transition:width .7s cubic-bezier(.2,.7,.2,1)} .split i:last-child{flex:1}
+.split .you{background:var(--gold)} .split .fav{background:#9aa8c2} .mcard .split{margin-top:2px}
+
+/* motion */
+@keyframes rise{from{opacity:0;transform:translateY(6px)}} @keyframes fade{from{opacity:0}}
+.screen.on{animation:rise .22s ease-out} details[open]>.more,.lineup[open]>.lrow{animation:fade .2s ease-out}
+summary.row:active,.menu button:active{background:var(--accent-bg)} #tabs button{transition:color .15s} #tabs button svg{transition:transform .15s} #tabs button:active svg{transform:scale(.88)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 .recgrid summary::before{content:"\203A";margin-right:6px;font-size:18px} .recgrid details[open] summary::before{transform:rotate(90deg)} .recgrid summary::-webkit-details-marker{display:none}
