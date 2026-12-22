@@ -41,7 +41,7 @@ function buildBriefing(question){
     return Object.keys(y).sort().map(s => `${s}: ${y[s].join(", ")}`).join("; ") || "none"; };
 
   const notes = m => { const x = (D.scouting || []).find(r => r.manager === m); if (!x) return "";
-    const w = x.with_me; return `\nScouting (${x.confidence} evidence): ${x.traits.filter(t => t.t !== "No strong lean" && t.k !== "Lineups").map(t => `${t.k}: ${t.t} [${t.e}]`).join(" ")}${w.n ? ` Trades with me: I won ${w.won}, lost ${w.lost}, ${w.even} even; net ${w.net} started points for me.` : ""}`; };
+    const w = x.with_me; return `\nScouting (${x.confidence} evidence): ${x.traits.filter(t => t.t !== "No strong lean" && t.k !== "Lineups").map(t => `${t.k}: ${t.t} [${t.e}]`).join(" ")} Lately: ${[...x.changed.shifts, x.changed.pace].join(" ")}${x.changed.trades.length ? ` Latest trade: ${x.changed.trades[0]}.` : ""}${w.n ? ` Trades with me: I won ${w.won}, lost ${w.lost}, ${w.even} even; net ${w.net} started points for me.` : ""}`; };
 
   const s = L.scoring, slots = {}; L.slots.forEach(x => slots[x] = (slots[x] || 0) + 1);
   const r2 = v => Math.round(v * 100) / 100;

@@ -130,6 +130,7 @@ tr.me td{background:var(--accent-bg)}
 .pill.former{font-size:11px;color:var(--text2);padding:0 6px;margin-left:4px;font-weight:400}
 ul.scout{margin:0 0 6px;padding-left:20px} ul.scout li{margin:5px 0} .scout-tags{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px}
 .scout-dl{display:grid;grid-template-columns:150px 1fr;gap:8px 14px;margin:0} .scout-dl dt{color:var(--text2)} .scout-dl dd{margin:0}
+.scout-more{margin:6px 0} .scout-more summary{cursor:pointer;color:var(--text2)}
 a.mgr{color:inherit;text-decoration:none;border-bottom:1px dotted var(--text2);cursor:pointer}
 a.mgr:hover{color:var(--s1);border-bottom-color:var(--s1)}
 .bars{display:grid;grid-template-columns:150px 1fr 64px;gap:6px 10px;align-items:center;font-size:13px}
@@ -455,7 +456,9 @@ function scoutCard(m){
   return `<div class="card" id="scout-card"><h2>${s.me ? "What rivals can see in you" : "Scouting report"}</h2>
     <p class="note">${STRONG[s.confidence]} (${s.trades}). Only finished trades are on record: Sleeper doesn't show offers that were turned down. "Won" means at least 25 more started points since the trade, which favors teams playing for this season.</p>
     <div class="scout-tags">${[s.state, ...s.tags].map(t => `<span class="pill">${esc(t)}</span>`).join(" ")}</div>
-    ${list("How to approach them", s.approach)}${list("Be careful", s.care, "care")}${list("Where your teams fit", s.fit)}${list("Similar-value trades to try", s.offers)}
+    ${list("How to approach them", s.approach)}<h3>What's changed</h3><ul class="scout">${[...s.changed.shifts, s.changed.pace].map(x => `<li>${esc(x)}</li>`).join("")}</ul>
+    ${s.changed.trades.length ? `<details class="scout-more"><summary>Latest trades</summary><ul class="scout">${s.changed.trades.map(x => `<li>${esc(x)}</li>`).join("")}</ul></details>` : ""}
+    ${s.changed.month ? `<details class="scout-more"><summary>Pickups in the last 30 days (${s.changed.month})</summary><ul class="scout">${s.changed.pickups.map(x => `<li>${esc(x)}</li>`).join("")}</ul>${s.changed.month > s.changed.pickups.length ? `<p class="small">Showing the latest ${s.changed.pickups.length}.</p>` : ""}</details>` : `<p class="small">No pickups in the last 30 days.</p>`}${list("Be careful", s.care, "care")}${list("Where your teams fit", s.fit)}${list("Similar-value trades to try", s.offers)}
     ${s.me ? "" : `<h3>You and them</h3><p>${w.n ? `${w.n} trade${w.n === 1 ? "" : "s"}: you won ${w.won}, lost ${w.lost}, ${w.even} even or too early. Net ${signed(w.net, 0)} started points for you. They sent the offer in ${w.sent}.` : "You haven't traded with each other yet."}</p>`}
     <h3>Patterns and evidence</h3><dl class="scout-dl">${clear.map(t => `<dt>${esc(t.k)}</dt><dd><b>${esc(t.t)}</b><div class="small">${esc(t.e)}</div></dd>`).join("")}</dl>
     ${none.length ? `<p class="small">No clear pattern in: ${esc(none.join(", "))}.</p>` : ""}</div>`;

@@ -13,7 +13,8 @@ import csv
 import json
 import sqlite3
 from collections import Counter, defaultdict
-from datetime import datetime
+from datetime import datetime, timedelta
+from math import comb
 from pathlib import Path
 from statistics import mean, median
 
@@ -22,6 +23,7 @@ from sleeper_sync import MY_USER_ID
 HERE = Path(__file__).parent
 OUT = HERE / "reports"
 POS = ("QB", "RB", "WR", "TE")
+ROUND = {1: '1st', 2: '2nd', 3: '3rd'}
 PHASES = {"spring": (1, 2, 3, 4), "summer": (5, 6, 7, 8), "early season": (9, 10), "stretch run": (11, 12)}
 PHASE_TEXT = {"spring": "January to April", "summer": "May to August", "early season": "September and October",
               "stretch run": "November and December"}
@@ -65,6 +67,44 @@ def best_possible(points, slots, pos_of):
             total += pool[s].pop(0)
     flex = sorted(pool["RB"] + pool["WR"] + pool["TE"], reverse=True)
     return total + sum(flex[:slots.count("FLEX")])
+
+
+def chance(a, n, b, m):
+    """How likely a gap this big between a-of-n and b-of-m is by luck alone (Fisher's exact test)."""
+    k = a + b
+    p = lambda i: comb(n, i) * comb(m, k - i) / comb(n + m, k)
+    return sum(p(i) for i in range(max(0, k - m), min(n, k) + 1) if p(i) <= p(a) * 1.0000001)
+
+
+# habits checked for a recent change: words for it, which trades count, what each trade says (None = doesn't count)
+HABITS = [
+    ("sent the offer", "trades", lambda t: t["sent"] if t["known"] else None),
+    ("got more pieces than they gave", "uneven trades", lambda t: None if t["pieces"][0] == t["pieces"][1] else t["pieces"][0] > t["pieces"][1]),
+    ("gained draft picks", "trades that shifted picks", lambda t: None if len(t["pg"]) == len(t["ps"]) else len(t["pg"]) > len(t["ps"])),
+]
+
+
+def whats_changed(ts, first_seen, moves, name, now):
+    """Recent moves, plus the last 12 months compared with everything before."""
+    cut = now - timedelta(days=365)
+    day = lambda d: f"{d:%b} {d.day}, {d.year}"
+    shifts = []
+    for words, kind, rule in HABITS:
+        new = [v for t in ts if t["date"] >= cut and (v := rule(t)) is not None]
+        old = [v for t in ts if t["date"] < cut and (v := rule(t)) is not None]
+        if len(new) < 5 or len(old) < 5 or abs(mean(new) - mean(old)) < 0.3:
+            continue
+        clear = chance(sum(new), len(new), sum(old), len(old)) < 0.05
+        shifts.append(f"{'Clear change' if clear else 'Early sign, could be chance'}: they {words} in {sum(new)} of {len(new)} {kind} in the last 12 months, {sum(old)} of {len(old)} before.")
+    recent = sum(t["date"] >= cut for t in ts)
+    years_before = (cut - first_seen).days / 365.25
+    pace = f"{many(recent, 'trade')} in the last 12 months"
+    pace += f", after averaging {(len(ts) - recent) / years_before:.1f} a year before that." if years_before >= 1 else "."
+    trades = [f"{day(t['date'])}, with {' and '.join(name.get(u, 'someone') for u in t['with'])}: got {', '.join(t['got_names']) or 'nothing'} for {', '.join(t['gave_names']) or 'nothing'}"
+              for t in ts[::-1][:3]]
+    month = [x for x in moves if x[0] >= now - timedelta(days=30)]
+    pickups = [f"{day(d)}: added {a}" + (f" (${b} bid)" if b else "") + (f", dropped {x}" if x else "") for d, a, x, b in month[::-1][:5]]
+    return {"shifts": shifts, "pace": pace, "trades": trades, "pickups": pickups, "month": len(month)}
 
 
 def build():
@@ -113,6 +153,8 @@ def build():
         for rid, pid in db.execute("SELECT roster_id, player_id FROM draft_picks WHERE draft_id=?", (did,)):
             acquired[owner.get((lid, rid))][pid].append(start or 0)
     adds, bids, lost_bids = Counter(), defaultdict(list), Counter()
+    moves = defaultdict(list)                           # manager -> (date, added, dropped, bid)
+    label = lambda pid: pinfo.get(pid, (pid,))[0]
     for lid, wk, kind, status, raw in db.execute("SELECT league_id, week, type, status, raw FROM transactions ORDER BY created"):
         t = json.loads(raw)
         rids = t.get("roster_ids") or []
@@ -124,6 +166,9 @@ def build():
             u = owner.get((lid, rids[0])) if rids else None
             if status == "complete":
                 adds[u] += 1
+                if t.get("adds"):
+                    moves[u].append((datetime.fromtimestamp(when / 1000), ", ".join(map(label, t["adds"])), ", ".join(map(label, t.get("drops") or {})),
+                                     (t.get("settings") or {}).get("waiver_bid") or 0))
                 if kind == "waiver":
                     bids[u].append(((t.get("settings") or {}).get("waiver_bid") or 0, list(t.get("adds") or {})))
             elif kind == "waiver" and "claimed by another" in str((t.get("metadata") or {}).get("notes")):
@@ -141,6 +186,10 @@ def build():
                          "known": t.get("creator") in [owner.get((lid, r)) for r in rids],
                          "hours": (when - t["created"]) / 3.6e6, "with": [owner.get((lid, r)) for r in rids if r != rid],
                          "got": got, "gave": gave,
+                         "got_names": [*map(label, got), *(f"{d['season']} {ROUND.get(d['round'], str(d['round']) + 'th')}" for d in t.get("draft_picks") or [] if d.get("owner_id") == rid),
+                                       *(f"${b['amount']} of bidding money" for b in t.get("waiver_budget") or [] if b["receiver"] == rid)],
+                         "gave_names": [*map(label, gave), *(f"{d['season']} {ROUND.get(d['round'], str(d['round']) + 'th')}" for d in t.get("draft_picks") or [] if d.get("previous_owner_id") == rid),
+                                        *(f"${b['amount']} of bidding money" for b in t.get("waiver_budget") or [] if b["sender"] == rid)],
                          "pg": [d["round"] for d in pk if d.get("owner_id") == rid],
                          "ps": [d["round"] for d in pk if d.get("previous_owner_id") == rid],
                          "pieces": (len(got) + sum(d.get("owner_id") == rid for d in t.get("draft_picks") or []),
@@ -172,7 +221,7 @@ def build():
     n_teams = len(current)
     years = lambda pid, d: (d - datetime.strptime(pinfo[pid][2], "%Y-%m-%d")).days / 365.25 if pinfo.get(pid, (0, 0, None))[2] else None
 
-    out = []
+    out, now = [], datetime.now()
     for u in current:
         m, ts, n = name.get(u, u), T[u], len(T[u])
         mine = u == MY_USER_ID
@@ -187,19 +236,22 @@ def build():
         trait("Activity", level, f"{many(n, 'trade')} in {many(seasons_in[u], 'season')} ({per:.1f} a season; the typical manager makes {mid_rate:.1f}). "
               f"{len(recent)} since the start of {min(recent_seasons)}.")
 
-        # who starts the trade (needs 8 trades)
+        # who starts the trade (needs 8 trades). A trade counts half as much every two years: tested on this league's
+        # history, that predicts the next offer slightly better. It didn't help the other habits, so they count every trade equally.
         known = [t for t in ts if t["known"]]
         sent = sum(t["sent"] for t in known)
         if len(known) >= 8:
-            share = sent / len(known)
+            weights = [0.5 ** ((now - t["date"]).days / 730.5) for t in known]
+            share = sum(w for w, t in zip(weights, known) if t["sent"]) / sum(weights)
+            note = f" Counting recent trades more, they send {100 * share:.0f}%."
             if share >= 0.65:
-                trait("First move", "Usually makes the offer", f"Sent the offer in {sent} of {len(known)} finished trades.")
+                trait("First move", "Usually makes the offer", f"Sent the offer in {sent} of {len(known)} finished trades." + note)
                 approach.append("Tell them who you'd move and let them build the offer. They like to start deals, so you get to counter.")
             elif share <= 0.35:
-                trait("First move", "Usually waits for an offer", f"The other side sent the offer in {len(known) - sent} of {len(known)} finished trades.")
+                trait("First move", "Usually waits for an offer", f"The other side sent the offer in {len(known) - sent} of {len(known)} finished trades." + note)
                 approach.append("Make the first move. Most of their trades began with someone else's offer.")
             else:
-                trait("First move", "Goes both ways", f"Sent the offer in {sent} of {len(known)} finished trades.")
+                trait("First move", "Goes both ways", f"Sent the offer in {sent} of {len(known)} finished trades." + note)
 
         # how fast they accept (needs 6 accepted offers)
         waits = [t["hours"] for t in known if not t["sent"]]
@@ -307,7 +359,6 @@ def build():
 
         # who they hang on to and go back for
         roster = [r for r in rosters if r["manager"] == m]
-        now = datetime.now()
         kept = []
         for r in sorted(roster, key=lambda r: -val(r)):
             got = acquired[u].get(r["player_id"])
@@ -378,6 +429,7 @@ def build():
 
         out.append({"manager": m, "me": mine, "confidence": confidence, "trades": n, "per_season": round(per, 1), "tags": tags,
                     "state": state, "traits": traits, "approach": [] if mine else approach[:7], "care": care, "fit": fit, "offers": offers, "with_me": rec,
+                    "changed": whats_changed(ts, datetime.fromtimestamp(min(d for ds in acquired[u].values() for d in ds if d) / 1000), moves[u], name, now),
                     "now": {"record": pw.get("record", ""), "title": title, "value_rank": t_.get("blend_rank") or t_.get("rank", ""),
                             "age": ag.get("avg_age", ""), "firsts": firsts, "faab": faab.get(m, {}).get("faab_left", ""),
                             "weak": weak, "deep": deep}})
