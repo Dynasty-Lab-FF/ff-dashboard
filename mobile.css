@@ -98,6 +98,14 @@ input::placeholder{color:var(--text2)} #bar h1{font-size:20px;font-weight:700} #
 .strip .sides{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:6px 0 8px} .strip .sides>span:last-child{text-align:right} .strip .nm{display:block;font-weight:600}
 .strip b{display:block;font-size:30px;line-height:1.15;font-weight:700;font-variant-numeric:tabular-nums} .strip small{font-size:13px;color:var(--text2)} .strip .split{margin-bottom:7px} .strip:active{background:#223458}
 
+/* Ask AI */
+#ask-open{border:0;background:var(--gold);color:var(--on-gold);font-weight:650;font-size:14px;border-radius:999px;min-height:36px;padding:0 14px;flex:none} #ask-open[hidden],#ask-share[hidden]{display:none}
+.lede{margin:0 0 12px;color:var(--text2);font-size:14px} .asks{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px} .asks button{min-height:42px;border-radius:999px;padding:0 14px;font-size:14px}
+.asks button.on{border-color:var(--gold);color:var(--gold)} #ask-q{width:100%;font:inherit;font-size:16px;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;resize:vertical} #ask-q::placeholder{color:var(--text2)} #ask-q:focus-visible{outline:2px solid var(--gold)}
+.gold-btn{width:100%;min-height:50px;margin-top:10px;border:0;border-radius:12px;background:var(--gold);color:var(--on-gold);font-weight:700;font-size:16px} .ask2{display:flex;gap:8px;margin-top:8px} .ask2 button{flex:1;min-height:44px}
+#ask-msg{margin:10px 0 0;font-size:14px} #ask-msg:empty{display:none} .steps{margin:4px 0 10px;padding-left:22px} .steps li{margin:6px 0}
+#ask-see summary{min-height:42px;display:flex;align-items:center;color:var(--gold);cursor:pointer} #ask-see pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12.5px;line-height:1.45;max-height:50vh;overflow:auto;background:var(--bg);border-radius:8px;padding:10px;margin:0}
+
 /* motion */
 @keyframes rise{from{opacity:0;transform:translateY(6px)}} @keyframes fade{from{opacity:0}}
 .screen.on{animation:rise .22s ease-out} details[open]>.more,.lineup[open]>.lrow{animation:fade .2s ease-out}

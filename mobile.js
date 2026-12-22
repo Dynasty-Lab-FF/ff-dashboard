@@ -120,6 +120,16 @@
   screen("league", "League", menu, $("show-former").closest("label"), about);
   MENU.forEach(([id, name, , nodes]) => screen("league-" + id, name, ...nodes));
 
+  screen("ask", "Ask AI", el("div", "card", `<h2>Dynasty advisor</h2><p class="lede">Pick a question or type your own. The app adds your roster, every team, values, picks and league rules, then you paste it into Claude.</p>
+    <div class="asks">${QUESTIONS.map(([name], i) => `<button type="button" data-i="${i}">${esc(name)}</button>`).join("")}</div>
+    <textarea id="ask-q" rows="5" aria-label="Your question" placeholder="Example: Should I trade Jonathan Taylor for a younger back?"></textarea>
+    <button type="button" class="gold-btn" id="ask-go">Copy and open Claude</button>
+    <div class="ask2"><button type="button" id="ask-copy">Copy only</button><button type="button" id="ask-share">Share to an app</button></div>
+    <p id="ask-msg" role="status"></p>`),
+    el("div", "card", `<h2>How it works</h2><ol class="steps"><li>Tap <b>Copy and open Claude</b>.</li><li>Press and hold in the message box, then tap <b>Paste</b>.</li><li>Send it. Ask follow-ups in the same chat without copying again.</li></ol>
+    <p class="small">It uses your own Claude account and its normal limits. Start a new copy when you want fresh scores and values. AI can be wrong, so check big moves yourself.</p>
+    <details id="ask-see"><summary>See what gets copied</summary><pre></pre></details>`));
+
   const SEGS = {
     players: [["free", "Free agents"], ["rising", "Rising"], ["falling", "Falling"], ["buy", "Buy low"], ["sell", "Sell high"], ["trending", "Trending"]],
     trades: [["finder", "Finder"], ["calculator", "Calculator"], ["values", "Team values"], ["history", "History"]],
@@ -137,7 +147,7 @@
   const last = {players: "players-free", trades: "trades-finder"};   // which choice was open last
   const OLD = {week: "live", overview: "league-power", freeagents: "players-free", values: "trades-values", managers: "league-managers", rosters: "league-rosters",
     records: "league-records", standings: "league-standings", seasons: "league-seasons", h2h: "league-h2h", trades: "trades-history", drafts: "league-drafts", waivers: "league-waivers"};
-  const bar = el("div", "", `<div><button id="back" type="button" aria-label="Back" hidden>‹</button><h1></h1></div>`); bar.id = "bar";
+  const bar = el("div", "", `<div><button id="back" type="button" aria-label="Back" hidden>‹</button><h1></h1><button id="ask-open" type="button">Ask AI</button></div>`); bar.id = "bar";
   const tabs = el("nav", "", `<div>${TABS5.map(([id, name, svg]) => `<button type="button" data-tab="${id}"><svg viewBox="0 0 24 24" aria-hidden="true">${svg}</svg>${name}</button>`).join("")}</div>`); tabs.id = "tabs";
   document.body.append(bar, tabs);
 
@@ -149,7 +159,7 @@
     for (const k in screens) screens[k].classList.toggle("on", k === name);
     tabs.querySelectorAll("button").forEach(b => { b.classList.toggle("on", b.dataset.tab === tab); b.dataset.tab === tab ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"); });
     bar.querySelector("h1").textContent = titles[name];
-    $("back").hidden = !name.startsWith("league-");
+    $("back").hidden = !name.startsWith("league-") && name !== "ask"; $("ask-open").hidden = name === "ask";
     segBox.style.display = segs ? "" : "none"; search.style.display = tab === "players" ? "" : "none";
     srcControls.style.display = name === "trades-values" || name === "trades-calculator" ? "" : "none";
     if (segs) { last[tab] = name;
@@ -168,8 +178,26 @@
   tabs.onclick = e => { const b = e.target.closest("button"); if (b) go(last[b.dataset.tab] || b.dataset.tab); };
   segBox.onclick = e => { const b = e.target.closest("button"); if (b) { $("pl-q").value = ""; go(b.dataset.seg, true); } };
   menu.onclick = e => { const b = e.target.closest("button"); if (b) go(b.dataset.go); };
-  $("back").onclick = () => depth > 0 ? history.back() : go("league", true);
+  $("back").onclick = () => depth > 0 ? history.back() : go(now === "ask" ? HOME : "league", true);
   openTab = id => go(OLD[id] || id);   // tapping a manager's name anywhere opens their profile
+
+  // ================= Ask AI (the briefing itself is written by ask.js)
+  $("ask-open").onclick = () => go("ask");
+  const askSay = (text, bad) => { $("ask-msg").textContent = text; $("ask-msg").className = bad ? "warn" : "up"; };
+  const askShowText = () => { $("ask-see").querySelector("pre").textContent = buildBriefing($("ask-q").value); };
+  document.querySelector(".asks").onclick = e => { const b = e.target.closest("button"); if (!b) return;
+    $("ask-q").value = QUESTIONS[b.dataset.i][1]; $("ask-q").oninput(); };
+  $("ask-q").oninput = () => { document.querySelectorAll(".asks button").forEach(b => b.classList.toggle("on", QUESTIONS[b.dataset.i][1] === $("ask-q").value)); askSay(""); if ($("ask-see").open) askShowText(); };
+  $("ask-see").ontoggle = () => { if ($("ask-see").open) askShowText(); };
+  async function askCopy(){
+    try { await navigator.clipboard.writeText(buildBriefing($("ask-q").value)); return true; }
+    catch (e) { $("ask-see").open = true; askShowText(); askSay("Your browser blocked copying. Open “See what gets copied” below and copy the text from there.", true); return false; }
+  }
+  $("ask-copy").onclick = async () => { if (await askCopy()) askSay("Copied. Paste it into any AI chat."); };
+  $("ask-go").onclick = async () => { if (!await askCopy()) return;
+    askSay("Copied. Paste it into the Claude message box and send."); window.open("https://claude.ai/new", "_blank", "noopener"); };
+  $("ask-share").hidden = !navigator.share;
+  $("ask-share").onclick = () => navigator.share({text: buildBriefing($("ask-q").value)}).catch(e => { if (e.name !== "AbortError") askSay("Sharing didn't work. Try Copy only.", true); });
 
   // ================= My Team
   function renderTeam(){

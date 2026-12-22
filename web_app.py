@@ -141,13 +141,13 @@ def write_site(html, data, payload):
     page = re.sub(r'<meta name="claude:search".*?>\n', "", html)
     page = page.replace("width=device-width, initial-scale=1", "width=device-width, initial-scale=1, viewport-fit=cover")
     page = page.replace("<style>", HEAD + "<style>", 1)
-    page = page.replace("renderAll();\n</script></body>", 'renderAll();\n</script>\n<script src="mobile.js"></script>\n<script src="live.js"></script></body>')
+    page = page.replace("renderAll();\n</script></body>", 'renderAll();\n</script>\n<script src="ask.js"></script>\n<script src="mobile.js"></script>\n<script src="live.js"></script></body>')
     page = page.replace("</style></head>", '</style><link rel="stylesheet" href="mobile.css"></head>', 1)
-    if not all(f in page for f in ("live.js", "mobile.js", "mobile.css", "manifest")):
+    if not all(f in page for f in ("live.js", "ask.js", "mobile.js", "mobile.css", "manifest")):
         raise SystemExit("Not building the app: the page layout changed, so the phone files couldn't be added.")
     page = page.replace("__TITLE__", APP_NAME).replace("__DATA__", payload)
     (SITE / "index.html").write_text(page, encoding="utf-8")
-    for f in ("live.js", "mobile.js", "mobile.css"):
+    for f in ("live.js", "ask.js", "mobile.js", "mobile.css"):
         shutil.copy(HERE / f, SITE / f)
     (SITE / "sw.js").write_text(SW, encoding="utf-8")
     (SITE / "version.json").write_text(json.dumps({"version": data["version"]}), encoding="utf-8")
