@@ -126,8 +126,10 @@
     <button type="button" class="gold-btn" id="ask-go">Copy and open Claude</button>
     <div class="ask2"><button type="button" id="ask-copy">Copy only</button><button type="button" id="ask-share">Share to an app</button></div>
     <p id="ask-msg" role="status"></p>`),
-    el("div", "card", `<h2>How it works</h2><ol class="steps"><li>Tap <b>Copy and open Claude</b>.</li><li>Press and hold in the message box, then tap <b>Paste</b>.</li><li>Send it. Ask follow-ups in the same chat without copying again.</li></ol>
+    el("div", "card", `<h2>How it works</h2><ol class="steps"><li>Tap <b id="ask-step1">Copy and open Claude</b>.</li><li>Press and hold in the message box, then tap <b>Paste</b>.</li><li>Send it. Ask follow-ups in the same chat without copying again.</li></ol>
     <p class="small">It uses your own Claude account and its normal limits. Start a new copy when you want fresh scores and values. AI can be wrong, so check big moves yourself.</p>
+    <details id="ask-proj"><summary>Open in my Claude project</summary><p class="small">Open your project at claude.ai in a web browser, copy its address, and paste it here. It's saved only on this device.</p>
+      <input type="url" id="ask-url" aria-label="Claude project link" placeholder="https://claude.ai/project/..." autocomplete="off"><div class="ask2"><button type="button" id="ask-save">Save</button><button type="button" id="ask-clear">Use a new chat instead</button></div><p id="ask-pmsg" role="status"></p></details>
     <details id="ask-see"><summary>See what gets copied</summary><pre></pre></details>`));
 
   const SEGS = {
@@ -195,7 +197,19 @@
   }
   $("ask-copy").onclick = async () => { if (await askCopy()) askSay("Copied. Paste it into any AI chat."); };
   $("ask-go").onclick = async () => { if (!await askCopy()) return;
-    askSay("Copied. Paste it into the Claude message box and send."); window.open("https://claude.ai/new", "_blank", "noopener"); };
+    askSay("Copied. Paste it into the Claude message box and send."); window.open(askProject() || "https://claude.ai/new", "_blank", "noopener"); };
+  // the viewer's own project link stays on their device; only a claude.ai project address is ever opened
+  const PROJ = "ask-project";
+  const cleanProject = t => { const m = /^(?:https:\/\/)?claude\.ai\/project\/([\w-]+)\/?(?:[?#].*)?$/i.exec(t.trim()); return m ? "https://claude.ai/project/" + m[1] : ""; };
+  function askProject(){ try { return cleanProject(localStorage.getItem(PROJ) || ""); } catch (e) { return ""; } }
+  function askLabel(){ const p = askProject(); $("ask-url").value = p; $("ask-clear").hidden = !p; $("ask-go").textContent = p ? "Copy and open my project" : "Copy and open Claude"; $("ask-step1").textContent = $("ask-go").textContent; }
+  const projSay = (text, bad) => { $("ask-pmsg").textContent = text; $("ask-pmsg").className = bad ? "warn" : "up"; };
+  $("ask-save").onclick = () => { const p = cleanProject($("ask-url").value);
+    if (!p) return projSay("That isn't a Claude project link. It should start with https://claude.ai/project/", true);
+    try { localStorage.setItem(PROJ, p); } catch (e) { return projSay("This browser won't let the app save the link.", true); }
+    askLabel(); projSay("Saved. The gold button now opens your project."); };
+  $("ask-clear").onclick = () => { try { localStorage.removeItem(PROJ); } catch (e) {} askLabel(); projSay("Removed. The gold button opens a new chat."); };
+  askLabel();
   $("ask-share").hidden = !navigator.share;
   $("ask-share").onclick = () => navigator.share({text: buildBriefing($("ask-q").value)}).catch(e => { if (e.name !== "AbortError") askSay("Sharing didn't work. Try Copy only.", true); });
 
