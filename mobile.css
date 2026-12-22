@@ -110,6 +110,11 @@ input::placeholder{color:var(--text2)} #bar h1{font-size:20px;font-weight:700} #
 /* scouting reports */
 .scout-dl{grid-template-columns:1fr;gap:2px} .scout-dl dt{font-size:13px;margin-top:8px} ul.scout li{margin:8px 0} ul.care li::marker{color:var(--gold)} #sc-list .row{cursor:pointer} #scout-card .gold-btn{margin-top:14px}
 
+/* pull down to refresh (replaces the browser's own, which reloads the whole page) */
+html,body{overscroll-behavior-y:contain}
+#pull{position:fixed;z-index:4;left:50%;top:calc(6px + env(safe-area-inset-top));transform:translate(-50%,0);opacity:0;pointer-events:none;background:var(--raised);color:var(--text);border:1px solid var(--line);border-radius:999px;padding:8px 16px;font-size:14px;white-space:nowrap;transition:transform .2s,opacity .2s}
+#pull.drag{transition:none} #pull.ready{border-color:var(--gold);color:var(--gold)}
+
 /* motion */
 @keyframes rise{from{opacity:0;transform:translateY(6px)}} @keyframes fade{from{opacity:0}}
 .screen.on{animation:rise .22s ease-out} details[open]>.more,.lineup[open]>.lrow{animation:fade .2s ease-out}

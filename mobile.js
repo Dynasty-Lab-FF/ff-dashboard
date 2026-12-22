@@ -176,7 +176,9 @@
     if (now) scrolls[now] = scrollY;
     if (!replace) depth++;
     history[replace ? "replaceState" : "pushState"]({depth}, "", "#" + name); show(name); }
-  addEventListener("popstate", e => { depth = (e.state && e.state.depth) || 0; const name = location.hash.slice(1); if (screens[name] && name !== now) show(name, scrolls[name] || 0); });
+  addEventListener("popstate", e => { depth = (e.state && e.state.depth) || 0; let name = location.hash.slice(1);
+    if (name.startsWith("open-")) { name = name.slice(5); history.replaceState({depth}, "", "#" + name); }   // an icon shortcut, used while the app was already open
+    if (screens[name] && name !== now) show(name, scrolls[name] || 0); });
   history.scrollRestoration = "manual";
   tabs.onclick = e => { const b = e.target.closest("button"); if (b) go(last[b.dataset.tab] || b.dataset.tab); };
   segBox.onclick = e => { const b = e.target.closest("button"); if (b) { $("pl-q").value = ""; go(b.dataset.seg, true); } };
@@ -343,10 +345,36 @@
       const d = el("details", "", `<summary>Next ${t.rows.length}</summary>`); t.replaceWith(d); d.append(t); }); };
   $("rec-n").onchange = $("rec-mine").onchange = renderRecords;
 
+  // ================= pull down from the top to refresh (window.refreshNow is in live.js)
+  const pull = el("div"); pull.id = "pull"; pull.setAttribute("role", "status"); document.body.append(pull);
+  const FAR = 70; let from = null, pulled = 0, busy = false, hide = 0;
+  const place = (y, text) => { pull.style.transform = `translate(-50%,${y}px)`; pull.style.opacity = Math.min(1, y / 40); if (pull.textContent !== text) pull.textContent = text; };
+  const inScroller = n => { for (; n && n !== document.body; n = n.parentElement) if (n.scrollTop > 0) return true; return false; };
+  const drop = () => { from = null; pulled = 0; pull.classList.remove("drag", "ready"); };
+  addEventListener("touchstart", e => { drop();
+    if (!busy && e.touches.length === 1 && scrollY <= 0 && !e.target.closest("#bar,#tabs,textarea,input,select") && !inScroller(e.target)) from = [e.touches[0].clientX, e.touches[0].clientY]; }, {passive: true});
+  addEventListener("touchmove", e => {
+    if (!from) return;
+    const dx = e.touches[0].clientX - from[0], dy = e.touches[0].clientY - from[1];
+    if (e.touches.length > 1 || !pulled && (dy <= 0 || Math.abs(dx) > dy)) { if (pulled) place(0, ""); drop(); return; }   // scrolling, swiping sideways or pinching
+    if (e.cancelable) e.preventDefault();
+    clearTimeout(hide); pulled = Math.max(1, Math.min(95, dy * .5));
+    pull.classList.add("drag"); pull.classList.toggle("ready", pulled >= FAR);
+    place(pulled, pulled >= FAR ? "Let go to refresh" : "Pull to refresh"); }, {passive: false});
+  addEventListener("touchcancel", () => { if (pulled) place(0, ""); drop(); });
+  addEventListener("touchend", async () => {
+    if (!pulled) return drop();
+    const go = pulled >= FAR; drop();
+    if (!go) return place(0, "");
+    busy = true; place(56, "Refreshing…");
+    place(56, await window.refreshNow().catch(() => "Couldn't refresh. Try again in a minute."));
+    busy = false; hide = setTimeout(() => place(0, ""), 1800); });
+
   renderAll(); renderScouting();
   tidy(document);
   // a fresh launch opens HOME, even from icons added when the app's start address was #week or #live; a reload stays put
-  const start = window.startHash || "", fresh = !window.startState && ["", "week", "live"].includes(start), name = fresh ? HOME : OLD[start] || start;
+  const start = window.startHash || "", fresh = !window.startState && ["", "week", "live"].includes(start);
+  const name = start.startsWith("open-") ? start.slice(5) : fresh ? HOME : OLD[start] || start;   // open- = one of the icon's shortcuts (web_app.py)
   depth = (window.startState && window.startState.depth) || 0;   // kept when the page reloads itself
   history.replaceState({depth}, "", "#" + (screens[name] ? name : HOME));
   show(screens[name] ? name : HOME);

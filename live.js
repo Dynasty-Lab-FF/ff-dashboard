@@ -18,7 +18,8 @@
   if (stale) stale.innerHTML = "<b>⚠ The daily update is running late.</b> Live scores still work, but values, free agents and title odds may be old.";
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
   async function checkVersion(){
-    try { const v = await getJson("version.json"); if (v.version > D.version) location.reload(); } catch (e) { /* offline */ }
+    try { const v = await getJson("version.json"); if (v.version > D.version) { location.reload(); return true; } } catch (e) { /* offline */ }
+    return false;
   }
 
   // ---- which week to show: the first one that isn't finished
@@ -165,6 +166,14 @@
     status(); busy = false;
     timer = setTimeout(refresh, playing() || state.failed ? 60e3 : 5 * 60e3);
   }
+  // pulling down in the app: scores, rosters and projections right away, or the new version if there is one. Gives back what to tell the viewer.
+  window.refreshNow = async () => {
+    if (await checkVersion()) return "Loading today's update…";
+    while (busy) await new Promise(r => setTimeout(r, 100));
+    state.slowAt = state.projAt = 0;
+    await refresh();
+    return state.failed ? "Couldn't refresh. Try again in a minute." : "Up to date · " + state.okAt.toLocaleTimeString([], {hour: "numeric", minute: "2-digit"});
+  };
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { checkVersion(); refresh(); } });
   checkVersion(); refresh();
 })();

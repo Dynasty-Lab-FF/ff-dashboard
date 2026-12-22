@@ -11,6 +11,7 @@ It's the same page as dashboard.html, with four differences:
 """
 
 import json
+import math
 import re
 import shutil
 import struct
@@ -70,34 +71,71 @@ def prepare(data, reports):
     return data
 
 
-# ---------------------------------------------------------------- icon (drawn here, so there's no image to copy)
-def icon_png(size):
-    """A gold football on a navy background."""
+# ---------------------------------------------------------------- icons (drawn here, so there are no images to copy)
+GOLD, NAVY = (255, 197, 61), (20, 31, 57)
+
+
+def png(size, paint):
+    """paint(x, y) gives a color or None (see-through) for a spot, where the middle is 0,0 and the edges are +-0.5."""
     rows = []
     for y in range(size):
         row = bytearray([0])
         for x in range(size):
-            r = [0, 0, 0]
+            r, hits = [0, 0, 0], 0
             for dx, dy in ((.25, .25), (.75, .25), (.25, .75), (.75, .75)):   # 4 samples a pixel for smooth edges
-                u, v = (x + dx) / size - .5, (y + dy) / size - .5
-                a, b = (u - v) * .7071, (u + v) * .7071                       # tilt 45 degrees
-                a, b = b, a
-                c = (27, 42, 74)
-                edge = .16 * (1 - (a / .34) ** 2) if abs(a) < .34 else -1
-                if abs(b) < edge * 1.25:
-                    c = (255, 197, 61)
-                    if .20 < abs(a) < .235:
-                        c = (27, 42, 74)
-                    elif abs(b) < .011 and abs(a) < .12:
-                        c = (27, 42, 74)
-                    elif abs(b) < .045 and min(abs(a - t) for t in (-.09, -.03, .03, .09)) < .009:
-                        c = (27, 42, 74)
-                r = [p + q for p, q in zip(r, c)]
-            row += bytes(p // 4 for p in r)
+                c = paint((x + dx) / size - .5, (y + dy) / size - .5)
+                if c:
+                    hits += 1
+                    r = [p + q for p, q in zip(r, c)]
+            row += bytes(p // max(1, hits) for p in r) + bytes([hits * 255 // 4])
         rows.append(bytes(row))
     chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
-    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0))
             + chunk(b"IDAT", zlib.compress(b"".join(rows), 9)) + chunk(b"IEND", b""))
+
+
+def football(u, v):
+    """A gold football on navy, lighter in the middle. It stays inside the center circle that Android never crops."""
+    a, b = (u + v) * .7071, abs(u - v) * .7071      # along the ball, and out from its middle line
+    long, wide = .36, .21
+    arc = (long ** 2 + wide ** 2) / (2 * wide)
+    if a * a + (b + arc - wide) ** 2 <= arc * arc:
+        a = abs(a)
+        laces = b < .012 and a < .125 or b < .05 and min(abs(a - t) for t in (.034, .102)) < .0105
+        if not (.215 < a < .25 or laces):
+            return GOLD
+    glow = max(0, 1 - math.hypot(u, v) / .62)
+    return tuple(round(p + (q - p) * glow) for p, q in zip((14, 22, 42), (40, 62, 110)))
+
+
+def rounded(u, v):
+    """The same picture with rounded corners, for places that don't crop it."""
+    x, y = max(0, abs(u) - .39), max(0, abs(v) - .39)
+    return football(u, v) if math.hypot(x, y) <= .11 else None
+
+
+def on_disc(shape):
+    return lambda u, v: None if math.hypot(u, v) > .5 else GOLD if shape(u, v) else NAVY
+
+
+def live_shape(u, v):
+    d = math.hypot(u, v)
+    return d < .07 or abs(u) > abs(v) and (.15 < d < .2 or .27 < d < .32)
+
+
+def scout_shape(u, v):
+    d, along, off = math.hypot(u + .05, v + .05), (u + v) * .7071, abs(u - v) * .7071
+    return .13 < d < .185 or .11 < along < .31 and off < .032
+
+
+def ask_shape(u, v):
+    x, y = max(0, abs(u) - .17), max(0, abs(v + .04) - .1)
+    bubble = math.hypot(x, y) < .08 or -.16 < u < -.02 and .1 < v < .27 and v - .1 < (u + .16) * -1.2 + .17
+    return bubble and min(math.hypot(u - t, v + .04) for t in (-.11, 0, .11)) > .032
+
+
+# press and hold the app's icon to jump to these; the "open-" part is handled at the end of mobile.js
+SHORTCUTS = [("Live scores", "Live", "live", live_shape), ("Scouting reports", "Scouting", "trades-scouting", scout_shape), ("Ask AI", "Ask AI", "ask", ask_shape)]
 
 
 # ---------------------------------------------------------------- the site folder
@@ -154,7 +192,13 @@ def write_site(html, data, payload):
     (SITE / "manifest.webmanifest").write_text(json.dumps({
         "name": APP_NAME, "short_name": "Dynasty", "id": "./#week", "start_url": "./#team", "scope": "./", "display": "standalone",
         "background_color": "#0b1220", "theme_color": "#0b1220",
-        "icons": [{"src": f"icon-{s}.png", "sizes": f"{s}x{s}", "type": "image/png"} for s in (192, 512)]}), encoding="utf-8")
-    for s in (180, 192, 512):
-        (SITE / f"icon-{s}.png").write_bytes(icon_png(s))
+        "icons": [{"src": f"{f}-{s}.png", "sizes": f"{s}x{s}", "type": "image/png", "purpose": p} for f, p in (("icon", "any"), ("icon-full", "maskable")) for s in (192, 512)],
+        "shortcuts": [{"name": name, "short_name": short, "url": f"./#open-{screen}", "icons": [{"src": f"go-{screen}.png", "sizes": "192x192", "type": "image/png"}]}
+                      for name, short, screen, _ in SHORTCUTS]}), encoding="utf-8")
+    for s in (192, 512):
+        (SITE / f"icon-{s}.png").write_bytes(png(s, rounded))
+        (SITE / f"icon-full-{s}.png").write_bytes(png(s, football))
+    (SITE / "icon-180.png").write_bytes(png(180, football))
+    for _, _, screen, shape in SHORTCUTS:
+        (SITE / f"go-{screen}.png").write_bytes(png(192, on_disc(shape)))
     print("Phone app saved to the site folder.")
