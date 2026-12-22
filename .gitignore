@@ -1,0 +1,14 @@
+# Ignore everything, then allow only the files the phone app needs.
+# Anything new stays private unless it is added to this list on purpose.
+/*
+!/.gitignore
+!/.github/
+!/README.md
+!/sleeper_sync.py
+!/outside_sources.py
+!/reports.py
+!/dashboard.py
+!/web_app.py
+!/live.js
+!/history/
+__pycache__/

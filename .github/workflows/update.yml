@@ -1,0 +1,57 @@
+# Rebuilds the phone app every morning (and before the Sunday games), with your computer off.
+name: Update app
+on:
+  schedule:
+    - cron: "17 12 * * *"    # 7:17 AM Eastern in winter, 8:17 AM in summer
+    - cron: "47 16 * * 0"    # Sundays 11:47 AM Eastern in winter, 12:47 PM in summer
+  workflow_dispatch:         # the "Run workflow" button on GitHub
+  push:
+    branches: [main]
+
+permissions:
+  contents: write            # to save each day's player values in the history folder
+  pages: write
+  id-token: write
+
+concurrency:
+  group: update-app
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Download data and build the app
+        env:
+          SLEEPER_USER_ID: ${{ secrets.SLEEPER_USER_ID }}
+          SLEEPER_LEAGUE_NAME: ${{ secrets.SLEEPER_LEAGUE_NAME }}
+          SAVE_HISTORY: "1"
+          TZ: America/New_York
+        # These logs are public, so the normal output (which has names in it) goes to a file that is thrown away.
+        run: |
+          if python reports.py > run.log 2>&1 && python dashboard.py --web >> run.log 2>&1; then
+            echo "Built the app."
+          else
+            echo "The build failed, so yesterday's app stays up. Where it stopped:"
+            grep -E '^  File "|^Not building the app|^Missing settings|^[A-Za-z]+(Error|Exception):' run.log | cut -c1-160 | tail -n 8
+            exit 1
+          fi
+      - name: Save today's player values
+        run: |
+          git config user.name "dashboard-bot"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add history
+          git diff --cached --quiet || (git commit -q -m "Save daily values" && git pull -q --rebase && git push -q)
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v5
