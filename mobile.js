@@ -99,6 +99,7 @@
   screen("players-sell", "Players", card("t-sell"));
   screen("players-trending", "Players", card("t-tips"), card("t-drops"));
   screen("trades-finder", "Trades", card("t-ideas"));
+  screen("trades-scouting", "Trades", box("Scouting reports", "sc-list", "How each manager trades, worked out from every finished trade, bid and lineup in the league's history. Tap one for the full report and how to approach them."));
   screen("trades-calculator", "Trades", card("calc-a"));
   screen("trades-values", "Trades", card("valuebars"), card("hist-chart"), card("t-teamvalues"));
   screen("trades-history", "Trades", card("tradebars"), card("t-trades"), card("t-picks"));
@@ -134,7 +135,7 @@
 
   const SEGS = {
     players: [["free", "Free agents"], ["rising", "Rising"], ["falling", "Falling"], ["buy", "Buy low"], ["sell", "Sell high"], ["trending", "Trending"]],
-    trades: [["finder", "Finder"], ["calculator", "Calculator"], ["values", "Team values"], ["history", "History"]],
+    trades: [["finder", "Finder"], ["scouting", "Scouting"], ["calculator", "Calculator"], ["values", "Team values"], ["history", "History"]],
   };
   const segBox = el("div", "segs");
   main.prepend(search, segBox, found, srcControls);
@@ -182,6 +183,13 @@
   menu.onclick = e => { const b = e.target.closest("button"); if (b) go(b.dataset.go); };
   $("back").onclick = () => depth > 0 ? history.back() : go(now === "ask" ? HOME : "league", true);
   openTab = id => go(OLD[id] || id);   // tapping a manager's name anywhere opens their profile
+
+  // ================= scouting list: tap a manager for the full report on their profile
+  function renderScouting(){
+    $("sc-list").innerHTML = D.scouting.length ? `<div class="rows">${D.scouting.map(s => rowHtml({title: mlink(s.manager), me: s.me, sub: dot(...[s.state, ...s.tags].map(esc)),
+      right: s.me ? ["You", ""] : s.with_me.n ? [`${s.with_me.won}-${s.with_me.lost}`, "you v them"] : ["–", "no trades"]})).join("")}</div>` : '<p class="small">No scouting reports in this update.</p>';
+  }
+  $("sc-list").onclick = e => { const r = e.target.closest(".row"); if (r && !e.target.closest("a.mgr")) r.querySelector("a.mgr").click(); };
 
   // ================= Ask AI (the briefing itself is written by ask.js)
   $("ask-open").onclick = () => go("ask");
@@ -324,7 +332,10 @@
   renderRosters = after(renderRosters, renderTeam);
   renderFreeAgents = after(renderFreeAgents, runSearch);
   const drawProfile = renderProfile;
-  renderProfile = function(){ drawProfile(); tidy($("profile")); };
+  renderProfile = function(){ drawProfile(); tidy($("profile"));
+    const c = $("scout-card"), m = $("prof-mgr").value; if (!c || m === D.me) return;
+    const b = el("button", "gold-btn", "Ask AI how to deal with them"); b.type = "button"; c.append(b);
+    b.onclick = () => { $("ask-q").value = managerQuestion(m); $("ask-q").oninput(); go("ask"); }; };
   $("prof-mgr").onchange = renderProfile;
   const drawRecords = renderRecords;
   renderRecords = function(){ drawRecords();
@@ -332,7 +343,7 @@
       const d = el("details", "", `<summary>Next ${t.rows.length}</summary>`); t.replaceWith(d); d.append(t); }); };
   $("rec-n").onchange = $("rec-mine").onchange = renderRecords;
 
-  renderAll();
+  renderAll(); renderScouting();
   tidy(document);
   // a fresh launch opens HOME, even from icons added when the app's start address was #week or #live; a reload stays put
   const start = window.startHash || "", fresh = !window.startState && ["", "week", "live"].includes(start), name = fresh ? HOME : OLD[start] || start;

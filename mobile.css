@@ -107,6 +107,9 @@ input::placeholder{color:var(--text2)} #bar h1{font-size:20px;font-weight:700} #
 #ask-url{width:100%;box-sizing:border-box;font:inherit;font-size:16px;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:10px;min-height:46px;padding:0 12px} #ask-url::placeholder{color:var(--text2)} #ask-pmsg{margin:10px 0;font-size:14px} #ask-pmsg:empty{display:none}
 #ask-see summary,#ask-proj summary{min-height:42px;display:flex;align-items:center;color:var(--gold);cursor:pointer} #ask-see pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12.5px;line-height:1.45;max-height:50vh;overflow:auto;background:var(--bg);border-radius:8px;padding:10px;margin:0}
 
+/* scouting reports */
+.scout-dl{grid-template-columns:1fr;gap:2px} .scout-dl dt{font-size:13px;margin-top:8px} ul.scout li{margin:8px 0} ul.care li::marker{color:var(--gold)} #sc-list .row{cursor:pointer} #scout-card .gold-btn{margin-top:14px}
+
 /* motion */
 @keyframes rise{from{opacity:0;transform:translateY(6px)}} @keyframes fade{from{opacity:0}}
 .screen.on{animation:rise .22s ease-out} details[open]>.more,.lineup[open]>.lrow{animation:fade .2s ease-out}

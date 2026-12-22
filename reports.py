@@ -1602,6 +1602,14 @@ write_csv("free_agents.csv", fa_rows)
 write_csv("easiest_drops.csv", drop_rows)
 write_csv("faab_left.csv", faab_rows)
 
+# ================================================================ scouting report on each manager
+import scouting   # noqa: E402
+try:
+    scouting.main()
+except Exception as e:   # the rest of the dashboard still works without it
+    print(f"Couldn't write the scouting reports ({type(e).__name__}: {e}).")
+    (OUT / "scouting.json").write_text("[]", encoding="utf-8")
+
 # ================================================================ 19. setup for the phone app's live scores
 live_raw = json.loads(db.execute("SELECT raw FROM leagues WHERE league_id=?", (cur_lg["id"],)).fetchone()[0])
 live_owned = {r["player_id"] for r in roster_rows}

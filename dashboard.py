@@ -72,6 +72,7 @@ data = {
     "value_history": load("team_value_history.csv"),
     "trade_ideas": load("trade_ideas.csv"),
     "recap": load("weekly_recap.csv"),
+    "scouting": json.loads((REPORTS / "scouting.json").read_text(encoding="utf-8")) if (REPORTS / "scouting.json").exists() else [],
     "expert_date": (db.execute("SELECT MAX(date) FROM expert_values").fetchone() or [None])[0]
     if db.execute("SELECT 1 FROM sqlite_master WHERE name='expert_values'").fetchone() else None,
     "values_date": (db.execute("SELECT MAX(date) FROM player_values").fetchone() or [None])[0]
@@ -127,6 +128,8 @@ tr.me td{background:var(--accent-bg)}
 .pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;border:1px solid var(--line);white-space:nowrap}
 .pill.champ{border-color:var(--s1);font-weight:600}
 .pill.former{font-size:11px;color:var(--text2);padding:0 6px;margin-left:4px;font-weight:400}
+ul.scout{margin:0 0 6px;padding-left:20px} ul.scout li{margin:5px 0} .scout-tags{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px}
+.scout-dl{display:grid;grid-template-columns:150px 1fr;gap:8px 14px;margin:0} .scout-dl dt{color:var(--text2)} .scout-dl dd{margin:0}
 a.mgr{color:inherit;text-decoration:none;border-bottom:1px dotted var(--text2);cursor:pointer}
 a.mgr:hover{color:var(--s1);border-bottom-color:var(--s1)}
 .bars{display:grid;grid-template-columns:150px 1fr 64px;gap:6px 10px;align-items:center;font-size:13px}
@@ -443,6 +446,20 @@ function renderProfileOptions(){
   options(sel, visibleManagers(), "", false);
   sel.value = visibleManagers().includes(prev) ? prev : D.me;
 }
+// the scouting report: patterns worked out by scouting.py, each with its evidence
+const STRONG = {high: "Based on plenty of trades", medium: "Based on a fair number of trades", low: "Based on few trades"};
+function scoutCard(m){
+  const s = (D.scouting || []).find(x => x.manager === m); if (!s) return "";
+  const list = (title, items, cls = "") => items.length ? `<h3>${title}</h3><ul class="scout ${cls}">${items.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
+  const w = s.with_me, clear = s.traits.filter(t => t.t !== "No strong lean"), none = s.traits.filter(t => t.t === "No strong lean").map(t => t.k.toLowerCase());
+  return `<div class="card" id="scout-card"><h2>${s.me ? "What rivals can see in you" : "Scouting report"}</h2>
+    <p class="note">${STRONG[s.confidence]} (${s.trades}). Only finished trades are on record: Sleeper doesn't show offers that were turned down. "Won" means at least 25 more started points since the trade, which favors teams playing for this season.</p>
+    <div class="scout-tags">${[s.state, ...s.tags].map(t => `<span class="pill">${esc(t)}</span>`).join(" ")}</div>
+    ${list("How to approach them", s.approach)}${list("Be careful", s.care, "care")}${list("Where your teams fit", s.fit)}${list("Similar-value trades to try", s.offers)}
+    ${s.me ? "" : `<h3>You and them</h3><p>${w.n ? `${w.n} trade${w.n === 1 ? "" : "s"}: you won ${w.won}, lost ${w.lost}, ${w.even} even or too early. Net ${signed(w.net, 0)} started points for you. They sent the offer in ${w.sent}.` : "You haven't traded with each other yet."}</p>`}
+    <h3>Patterns and evidence</h3><dl class="scout-dl">${clear.map(t => `<dt>${esc(t.k)}</dt><dd><b>${esc(t.t)}</b><div class="small">${esc(t.e)}</div></dd>`).join("")}</dl>
+    ${none.length ? `<p class="small">No clear pattern in: ${esc(none.join(", "))}.</p>` : ""}</div>`;
+}
 function sideOf(t, m){ for (const i of [1, 2, 3]) if (t["manager_" + i] === m) return i; return 0; }
 function renderProfile(){
   const m = $("prof-mgr").value; if (!m) return;
@@ -485,6 +502,7 @@ function renderProfile(){
     <div class="tile"><div class="k">Trades</div><div class="v">${ts.trades ?? 0}</div><div class="d">${ts.won ?? 0} won · ${ts.lost ?? 0} lost · net ${Math.round(ts.net_started_points ?? 0)} pts</div></div>
     ${pw ? `<div class="tile"><div class="k">Power ranking</div><div class="v">#${pw.rank}</div><div class="d">${cur.season} · ${pw.record}</div></div>` : ""}
   </div>
+  ${scoutCard(m)}
   <div class="card"><h2>Season by season</h2><div class="tablewrap" id="prof-seasons"></div></div>
   <div class="grid2">
     <div class="card"><h2>Rivals</h2><p class="note">Regular season, opponents faced 3+ times.</p>

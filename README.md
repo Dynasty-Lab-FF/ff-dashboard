@@ -16,6 +16,7 @@ A phone-friendly dashboard for a fantasy football league. Not affiliated with Sl
 | `web_app.py` | Turns the page into the phone app and swaps usernames for team names |
 | `mobile.js`, `mobile.css` | The phone layout |
 | `live.js` | Live scores |
+| `scouting.py` | Works out how each manager trades, with the evidence |
 | `ask.js` | Writes the briefing you can paste into an AI chat |
 | `history/` | Each day's player values, for the value-over-time chart |
 

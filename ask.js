@@ -9,10 +9,13 @@ const QUESTIONS = [
   ["Who should I buy?", "Which players on other teams should I target for long-term success, and what would be a fair offer for each?"],
   ["My weak spots", "What are the biggest weaknesses on my roster over the next two to three seasons, and how should I fix them?"],
   ["Best trade right now", "Suggest the three best trades I could offer today. Make sure each one also makes sense for the other team."],
+  ["Read the managers", "Using the scouting notes, rank the other managers by how good a trade partner each one is for me right now. For the top three, tell me what they value, how to open the conversation, and one specific offer to make."],
   ["Use my picks", "How should I use my future draft picks: keep them, trade them for proven players, or collect more? Which years matter most?"],
   ["Offseason plan", "Build me an offseason checklist: when to trade, who to move, who to hold, and what to do before the rookie draft."],
   ["This week", "Check my lineup for this week and tell me if any free agents are worth adding, without hurting my long-term plan."],
 ];
+
+const managerQuestion = m => `Scout ${m} for me. Using the scouting notes and their roster, tell me what they value, how they like to trade, and where they may misjudge value. Then give me a plan: how to open the conversation, two or three specific offers, what to say to make each one appealing, and what I should avoid.`;
 
 const ADVISOR = `You are my dynasty fantasy football advisor. Your goal is my long-term success: winning titles over the next several years, not only this week.
 
@@ -22,6 +25,7 @@ How to advise me:
 - Dynasty values are estimates and change with news. Values here are on one scale (about 10,000 is the top); treat gaps under about 10% as even, and remember that two lesser players rarely equal one star.
 - Weigh age by position: running backs usually lose value earliest, then receivers and tight ends, with quarterbacks lasting longest.
 - For any trade, name both sides with values, explain why the other manager might say yes, and say what would make you walk away.
+- The scouting notes describe habits in finished trades only. Rejected offers aren't recorded, small samples can mislead, and people change, so treat them as leans. Suggest honest, fair ways to deal: these are my friends and I'll be trading with them for years.
 - If you can search the web, check current injuries, depth charts and news before recommending a specific move, and tell me what you checked. If you can't, say your news may be out of date.
 - Start with a clear recommendation, then the main reasons, the biggest risk, and how sure you are. Plain English, short sections, no filler. Disagree with me when the data does.`;
 
@@ -35,6 +39,9 @@ function buildBriefing(question){
   const picksOf = m => { const y = {}; D.future.filter(f => f.current_owner === m).sort((a, b) => a.round - b.round)
       .forEach(f => (y[f.season] = y[f.season] || []).push(`${ord(f.round)}${f.original_owner !== m ? ` (${f.original_owner}'s)` : ""} ${n(f.blend_value || f.value)}`));
     return Object.keys(y).sort().map(s => `${s}: ${y[s].join(", ")}`).join("; ") || "none"; };
+
+  const notes = m => { const x = (D.scouting || []).find(r => r.manager === m); if (!x) return "";
+    const w = x.with_me; return `\nScouting (${x.confidence} evidence): ${x.traits.filter(t => t.t !== "No strong lean" && t.k !== "Lineups").map(t => `${t.k}: ${t.t} [${t.e}]`).join(" ")}${w.n ? ` Trades with me: I won ${w.won}, lost ${w.lost}, ${w.even} even; net ${w.net} started points for me.` : ""}`; };
 
   const s = L.scoring, slots = {}; L.slots.forEach(x => slots[x] = (slots[x] || 0) + 1);
   const r2 = v => Math.round(v * 100) / 100;
@@ -63,7 +70,7 @@ function buildBriefing(question){
     const t = by(D.team_values, m), p = by(D.power, m), a = by(D.ages, m), o = by(D.odds, m), f = by(D.faab_left, m), ts = by(D.trade_summary, m);
     const deals = (D.partners || []).filter(x => (x.manager_1 === m && x.manager_2 === me) || (x.manager_2 === m && x.manager_1 === me)).reduce((c, x) => c + +x.trades, 0);
     const best = D.rosters.filter(r => r.manager === m && val(r) >= 250).sort((x, y) => val(y) - val(x)).slice(0, 18);
-    return `### ${m}\n${p.record || "?"}, ${p.points_per_game || "?"} a game, title chance ${o.title_pct || 0}%, value ${n(t.blend_total)}, average age ${a.avg_age || "?"}, $${f.faab_left ?? "?"} left. ${ts.trades || 0} trades all time, ${deals} with me.\nPlayers: ${best.map(r => `${r.player} ${r.position} ${n(r.age)} ${n(val(r))}${hurt(r)}`).join("; ")}\nPicks: ${picksOf(m)}`; }));
+    return `### ${m}\n${p.record || "?"}, ${p.points_per_game || "?"} a game, title chance ${o.title_pct || 0}%, value ${n(t.blend_total)}, average age ${a.avg_age || "?"}, $${f.faab_left ?? "?"} left. ${ts.trades || 0} trades all time, ${deals} with me.\nPlayers: ${best.map(r => `${r.player} ${r.position} ${n(r.age)} ${n(val(r))}${hurt(r)}`).join("; ")}\nPicks: ${picksOf(m)}${notes(m)}`; }));
 
   add("Best free agents (position, age, value, projection, last 3 games)", [...D.free_agents].sort((a, b) => (b.fit ? 1 : 0) - (a.fit ? 1 : 0) || b.value - a.value).slice(0, 15)
     .map(r => `- ${r.player}, ${r.position}, ${r.age || "?"}, ${n(r.value)}, ${(+r.projected_this_week || 0).toFixed(1)}, ${r.last_games || "none"}${hurt(r)}${r.fit ? ` (${r.fit}: ${r.why})` : ""}`));
