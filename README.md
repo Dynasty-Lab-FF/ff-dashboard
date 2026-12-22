@@ -14,6 +14,7 @@ A phone-friendly dashboard for a fantasy football league. Not affiliated with Sl
 | `reports.py` | Works out standings, odds, records, free agents and so on |
 | `dashboard.py` | Builds the page |
 | `web_app.py` | Turns the page into the phone app and swaps usernames for team names |
+| `mobile.js`, `mobile.css` | The phone layout |
 | `live.js` | Live scores |
 | `history/` | Each day's player values, for the value-over-time chart |
 

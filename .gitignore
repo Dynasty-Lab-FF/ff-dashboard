@@ -10,5 +10,7 @@
 !/dashboard.py
 !/web_app.py
 !/live.js
+!/mobile.js
+!/mobile.css
 !/history/
 __pycache__/

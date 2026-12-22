@@ -3,7 +3,8 @@ web_app.py - turns the dashboard into the phone app (the "site" folder).
 
 Run it with:   python dashboard.py --web        (after reports.py)
 
-It's the same page as dashboard.html, with three differences:
+It's the same page as dashboard.html, with four differences:
+  - mobile.js and mobile.css rearrange it into five phone screens
   - managers are shown by team name, and Sleeper usernames and user IDs are removed
   - live.js is added, which gets live scores, lineups and rosters straight from your phone
   - a few small files are added so it can be put on a phone's home screen
@@ -108,8 +109,7 @@ HEAD = """<meta name="robots" content="noindex, nofollow">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#f6f6f4" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#111111" media="(prefers-color-scheme: dark)">
-<style>body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
-@media(max-width:640px){select,input{font-size:16px} nav button{padding:11px 12px}}</style>
+<script>window.startHash = location.hash.slice(1);</script>
 """
 
 SW = """// Keeps the last copy of the app so it still opens with no signal. Live scores are never stored.
@@ -142,16 +142,18 @@ def write_site(html, data, payload):
     page = re.sub(r'<meta name="claude:search".*?>\n', "", html)
     page = page.replace("width=device-width, initial-scale=1", "width=device-width, initial-scale=1, viewport-fit=cover")
     page = page.replace("<style>", HEAD + "<style>", 1)
-    page = page.replace("renderAll();\n</script></body>", 'renderAll();\n</script>\n<script src="live.js"></script></body>')
-    if "live.js" not in page or "manifest" not in page:
-        raise SystemExit("Not building the app: the page layout changed, so live.js couldn't be added.")
+    page = page.replace("renderAll();\n</script></body>", 'renderAll();\n</script>\n<script src="mobile.js"></script>\n<script src="live.js"></script></body>')
+    page = page.replace("</style></head>", '</style><link rel="stylesheet" href="mobile.css"></head>', 1)
+    if not all(f in page for f in ("live.js", "mobile.js", "mobile.css", "manifest")):
+        raise SystemExit("Not building the app: the page layout changed, so the phone files couldn't be added.")
     page = page.replace("__TITLE__", APP_NAME).replace("__DATA__", payload)
     (SITE / "index.html").write_text(page, encoding="utf-8")
-    shutil.copy(HERE / "live.js", SITE / "live.js")
+    for f in ("live.js", "mobile.js", "mobile.css"):
+        shutil.copy(HERE / f, SITE / f)
     (SITE / "sw.js").write_text(SW, encoding="utf-8")
     (SITE / "version.json").write_text(json.dumps({"version": data["version"]}), encoding="utf-8")
     (SITE / "manifest.webmanifest").write_text(json.dumps({
-        "name": APP_NAME, "short_name": "Dynasty", "start_url": "./#week", "scope": "./", "display": "standalone",
+        "name": APP_NAME, "short_name": "Dynasty", "id": "./#week", "start_url": "./#live", "scope": "./", "display": "standalone",
         "background_color": "#111111", "theme_color": "#111111",
         "icons": [{"src": f"icon-{s}.png", "sizes": f"{s}x{s}", "type": "image/png"} for s in (192, 512)]}), encoding="utf-8")
     for s in (180, 192, 512):

@@ -1,4 +1,4 @@
-﻿"""
+"""
 dashboard.py - builds dashboard.html, a page you open in your web browser.
 
 Run it with:   python dashboard.py        (after reports.py has made the CSV files)
@@ -879,7 +879,7 @@ function renderHistory(){
   }
   $("hist-note").textContent = "Market value of each team's current players, saved once a day (today's rosters, so trades don't create jumps).";
   const m = sel.value, pts = H.map(r => ({d: r.date, v: +r[m], a: mgrs.reduce((s, k) => s + +r[k], 0) / mgrs.length}));
-  const W = 760, Ht = 220, P = {l: 56, r: 12, t: 10, b: 26};
+  const W = D.web ? 350 : 760, Ht = 220, P = {l: 56, r: 12, t: 10, b: 26};
   const lo = Math.min(...pts.flatMap(p => [p.v, p.a])) * 0.97, hi = Math.max(...pts.flatMap(p => [p.v, p.a])) * 1.03;
   const x = i => P.l + i * (W - P.l - P.r) / (pts.length - 1), y = v => P.t + (hi - v) / (hi - lo) * (Ht - P.t - P.b);
   const line = k => pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p[k]).toFixed(1)}`).join("");
