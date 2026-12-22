@@ -939,6 +939,18 @@ fantasy_final = cur_lg["playoff_start"] + math.ceil(math.log2(lg_settings.get("p
 proj_weeks = sorted({w for w, _ in proj if cur_lg["last_week"] < w <= fantasy_final})
 positions = lg_settings and json.loads(db.execute("SELECT raw FROM leagues WHERE league_id=?",
                                                   (cur_lg["id"],)).fetchone()[0]).get("roster_positions") or []
+# ---- a normal week's points for each rostered player, for the trade calculator: the average of his upcoming projections,
+# or his average game this season when he has none (injured, or the season is over). On week 15, projections were the closer guess.
+played = defaultdict(list)
+if has_table("weekly_stats"):
+    for pid, pts, snaps in db.execute("SELECT player_id, points, snaps FROM weekly_stats WHERE season=?", (played_lg["season"],)):
+        if snaps:
+            played[pid].append(pts or 0)
+for r in roster_rows:
+    ahead, past = [proj[(w, r["player_id"])] for w in proj_weeks if proj.get((w, r["player_id"]))], played[r["player_id"]]
+    r["week_points"] = round(sum(ahead) / len(ahead), 1) if ahead else round(sum(past) / len(past), 1) if past else ""
+    r["points_from"] = "projection" if ahead else "season" if past else ""
+write_csv("rosters.csv", roster_rows)
 SLOT_OK = {"QB": {"QB"}, "RB": {"RB"}, "WR": {"WR"}, "TE": {"TE"}, "K": {"K"}, "DEF": {"DEF"},
            "FLEX": {"RB", "WR", "TE"}, "WRRB_FLEX": {"RB", "WR"}, "REC_FLEX": {"WR", "TE"},
            "SUPER_FLEX": {"QB", "RB", "WR", "TE"}}
@@ -1322,6 +1334,7 @@ write_csv("team_value_history.csv", value_history)
 # For each team: where it's deep and where it's thin (starter-quality value vs the rest of the league),
 # then 1-for-1 and 2-for-1 deals that send depth from a deep spot to a team that's thin there, and back,
 # with values within 12% of each other.
+STAR = 1.25   # the best player in a deal counts extra; keep it equal to STAR in dashboard.py
 trade_ideas = []
 if values and roster_rows:
     vkey = "blend_value" if expert_value else "dynasty_value"
@@ -1377,11 +1390,12 @@ if values and roster_rows:
                     for i in range(len(sp)):
                         for j in range(i + 1, len(sp)):
                             v2 = sp[i][vkey] + sp[j][vkey]
+                            star2 = (sp[i][vkey] ** STAR + sp[j][vkey] ** STAR) ** (1 / STAR)   # what the pair really counts for
                             for gb in by_team[b][pb][:starters_n(pb) + 1]:
                                 vb = gb[vkey]
                                 if vb <= max(sp[i][vkey], sp[j][vkey]) * 1.3:
                                     continue
-                                gap = abs(v2 - vb) / max(v2, vb)
+                                gap = abs(star2 - vb) / max(star2, vb)
                                 if gap <= 0.12:
                                     trade_ideas.append({
                                         "manager": a, "partner": b,

@@ -76,9 +76,10 @@ summary.row{cursor:pointer} summary.row::-webkit-details-marker{display:none}
 
 .recgrid{display:block} .recgrid .card{margin-bottom:10px;padding:10px 14px} .rec1{margin:0} .rec1 .big{font-size:20px} .recgrid summary{min-height:40px;display:flex;align-items:center;color:var(--text2);font-size:13px;cursor:pointer}
 .posgrid{display:block} .profile-head{margin-bottom:8px}
-#calc-a-list,#calc-b-list{max-height:270px!important;overflow:auto;border:1px solid var(--line);border-radius:8px;margin-bottom:12px}
+#calc-a-list,#calc-b-list{max-height:300px!important;overflow:auto;border:1px solid var(--line);border-radius:8px;margin-bottom:12px}
 #calc-a-list label,#calc-b-list label{display:block;padding:5px 0}
-#calc-verdict{position:sticky;bottom:calc(66px + env(safe-area-inset-bottom));background:var(--accent-bg);border-radius:8px;padding:10px 12px}
+#calc-more td,#calc-more th{padding:7px 6px} #calc-a-list td,#calc-b-list td{padding:0 8px;vertical-align:middle} #calc-a-list label,#calc-b-list label{min-height:40px;display:flex!important;align-items:center;gap:8px} #calc-a-list input,#calc-b-list input{flex:none} tr.on{background:var(--accent-bg)} .tchip,ul.fix button,#calc-clear{min-height:40px} #calc-clear{width:100%}
+#calc-verdict{z-index:2;position:sticky;bottom:calc(66px + env(safe-area-inset-bottom));background:var(--accent-bg);border-radius:8px;padding:10px 12px}
 
 /* Primetime details */
 #live-status{margin-bottom:10px}

@@ -72,6 +72,7 @@ data = {
     "value_history": load("team_value_history.csv"),
     "trade_ideas": load("trade_ideas.csv"),
     "recap": load("weekly_recap.csv"),
+    "slots": [p for p in json.loads(league[3]).get("roster_positions") or [] if p in ("QB", "RB", "WR", "TE", "FLEX", "WRRB_FLEX", "REC_FLEX", "SUPER_FLEX")],
     "scouting": json.loads((REPORTS / "scouting.json").read_text(encoding="utf-8")) if (REPORTS / "scouting.json").exists() else [],
     "expert_date": (db.execute("SELECT MAX(date) FROM expert_values").fetchone() or [None])[0]
     if db.execute("SELECT 1 FROM sqlite_master WHERE name='expert_values'").fetchone() else None,
@@ -131,6 +132,9 @@ tr.me td{background:var(--accent-bg)}
 ul.scout{margin:0 0 6px;padding-left:20px} ul.scout li{margin:5px 0} .scout-tags{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px}
 .scout-dl{display:grid;grid-template-columns:150px 1fr;gap:8px 14px;margin:0} .scout-dl dt{color:var(--text2)} .scout-dl dd{margin:0}
 .scout-more{margin:6px 0} .scout-more summary{cursor:pointer;color:var(--text2)}
+.tchips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px} .tchips:empty{display:none} .tchip{border-radius:999px;font-size:13px} #calc-verdict .small{font-weight:400}
+.tcalc{width:100%} .tcalc td,.tcalc th{vertical-align:top;white-space:normal} ul.fix{list-style:none;margin:0;padding:0} ul.fix li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--line)} ul.fix li:first-child{border-top:0} ul.fix button{flex:none}
+#calc-more h3{margin:18px 0 6px} .lead2{margin:8px 0 2px} #calc-clear{margin-top:12px} #calc-clear[hidden]{display:none}
 a.mgr{color:inherit;text-decoration:none;border-bottom:1px dotted var(--text2);cursor:pointer}
 a.mgr:hover{color:var(--s1);border-bottom-color:var(--s1)}
 .bars{display:grid;grid-template-columns:150px 1fr 64px;gap:6px 10px;align-items:center;font-size:13px}
@@ -244,16 +248,16 @@ nav button.on{color:var(--text);border-bottom-color:var(--s1)}
   <div class="card"><h2>Dynasty team value</h2><p class="note" id="values-note"></p>
     <div class="legend"><span><i style="background:var(--s1)"></i>Players</span><span><i style="background:var(--s2)"></i>Future picks</span></div>
     <div class="bars" id="valuebars"></div></div>
-  <div class="card"><h2>Trade calculator</h2><p class="note">Pick two teams, tick the players and picks in a deal, and compare dynasty values. A gap under 10% is usually considered fair.</p>
+  <div class="card"><h2>Trade calculator</h2><p class="note">Pick two teams and tick the players and picks each one gives. The best player in a deal counts extra, so several smaller pieces don't simply add up to a star. A gap under 10% is fair.</p>
     <div class="grid2" style="margin-bottom:0">
-      <div><div class="controls"><select id="calc-a"></select><b id="calc-a-total"></b></div><div class="tablewrap" style="max-height:420px" id="calc-a-list"></div></div>
-      <div><div class="controls"><select id="calc-b"></select><b id="calc-b-total"></b></div><div class="tablewrap" style="max-height:420px" id="calc-b-list"></div></div>
-    </div><p id="calc-verdict" style="font-weight:600;margin:12px 0 0"></p></div>
+      <div><div class="controls"><select id="calc-a"></select><b id="calc-a-total"></b></div><div class="tchips" id="calc-a-picked"></div><div class="tablewrap" style="max-height:420px" id="calc-a-list"></div></div>
+      <div><div class="controls"><select id="calc-b"></select><b id="calc-b-total"></b></div><div class="tchips" id="calc-b-picked"></div><div class="tablewrap" style="max-height:420px" id="calc-b-list"></div></div>
+    </div><div id="calc-verdict" style="font-weight:600;margin:12px 0 0"></div><div id="calc-more"></div><button type="button" id="calc-clear" hidden>Clear trade</button></div>
   <div class="grid2">
     <div class="card"><h2>Buy low</h2><p class="note">Rostered players experts value at least 20% above their market (trade) price. Market price is what you'd likely pay.</p><div class="tablewrap" id="t-buy"></div></div>
     <div class="card"><h2>Sell high</h2><p class="note">Rostered players the market values at least 20% above the experts. Others may pay more than experts think they're worth.</p><div class="tablewrap" id="t-sell"></div></div>
   </div>
-  <div class="card"><h2>Trade finder</h2><p class="note">Deals where each side sends depth from a position they're strong at to a team that's weaker there, with values within 12%. Ranks compare each team's starting-lineup value at that position. Ideas to start a conversation, not guarantees.</p>
+  <div class="card"><h2>Trade finder</h2><p class="note">Deals where each side sends depth from a position they're strong at to a team that's weaker there, with values within 12%. When two players go for one, the gap includes the calculator's star adjustment. Ranks compare each team's starting-lineup value at that position. Ideas to start a conversation, not guarantees.</p>
     <div class="controls"><label>Ideas for <select id="ti-mgr"></select></label></div>
     <div class="tablewrap" id="t-ideas"></div></div>
   <div class="grid2">
@@ -828,33 +832,159 @@ function renderValues(){
   if (!a.options.length) { options(a, current, "", false); options(b, current, "", false); a.value = D.me; b.value = current.find(m => m !== D.me); }
   drawCalc();
 }
-const calcPicked = new Set();
+// ================= trade calculator
+// STAR: how much extra the best player counts. With 1.25, two equal players need about 15% more listed value than the one star they're traded for.
+// In this league's uneven trades (Dec 2025 - Dec 2026) the side giving more pieces paid a typical 23% more. Keep it equal to STAR in reports.py.
+const STAR = 1.25, FAIR = 10;
+const worth = vals => Math.round(vals.reduce((s, v) => s + v ** STAR, 0) ** (1 / STAR));
+const calcPicked = new Set(), nf = v => Math.round(v).toLocaleString(), sum = l => l.reduce((s, v) => s + v, 0);
+const signedN = (v, d = 0) => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toLocaleString(undefined, {minimumFractionDigits: d, maximumFractionDigits: d});
+const inLineup = r => r.slot === "starter" || r.slot === "bench";   // injured reserve and taxi players don't use one of these spots
+const activeLimit = {};   // roster spots per team, not counting injured reserve and taxi
+D.faab_left.forEach(f => activeLimit[f.manager] = D.rosters.filter(r => r.manager === f.manager && inLineup(r)).length + (+f.open_spots || 0));
+
 function assetsOf(m){
   const players = D.rosters.filter(r => r.manager === m && rosterVal(r) > 0).sort((x, y) => rosterVal(y) - rosterVal(x))
-    .map(r => ({id: "p" + r.player_id, label: `${r.player} <span class="small">${esc(r.position)} · ${esc(r.nfl_team)} · age ${esc(r.age)}</span>`, value: rosterVal(r)}));
+    .map(r => ({id: "p" + r.player_id, name: r.player, row: r, pos: r.position, value: rosterVal(r),
+      young: num(r.age) && +r.age <= (r.position === "QB" ? 28 : 25),
+      label: `<span class="pos ${esc(r.position)}">${esc(r.position)}</span> <span>${esc(r.player)} <span class="small">${esc(r.nfl_team)} · age ${esc(r.age)}${r.injury_status ? " · " + esc(r.injury_status) : ""}</span></span>`}));
   const ord = n => ({1:"1st",2:"2nd",3:"3rd"}[n] || n + "th");
-  const picks = D.future.filter(r => r.current_owner === m).map(r => ({id: `k${r.season}-${r.round}-${r.original_owner}`,
-    label: `${r.season} ${ord(r.round)}${r.original_owner !== m ? ` <span class="small">(from ${esc(r.original_owner)})</span>` : ""}`, value: pickVal(r)}));
+  const picks = D.future.filter(r => r.current_owner === m).map(r => { const name = `${r.season} ${ord(r.round)}`, from = r.original_owner !== m ? ` (from ${r.original_owner})` : "";
+    return {id: `k${r.season}-${r.round}-${r.original_owner}`, name: name + from, pick: +r.round, young: true, value: pickVal(r), label: `<span>${name}${from ? ` <span class="small">${esc(from.trim())}</span>` : ""}</span>`}; });
   return [...players, ...picks];
 }
-function drawCalc(){
-  let totals = {};
-  [["calc-a","calc-a-list","calc-a-total"],["calc-b","calc-b-list","calc-b-total"]].forEach(([sel, list, tot]) => {
-    const m = $(sel).value, items = assetsOf(m);
-    $(list).innerHTML = `<table><tbody>${items.map(it => `<tr><td><label><input type="checkbox" data-id="${esc(m + "|" + it.id)}" ${calcPicked.has(m + "|" + it.id) ? "checked" : ""}> ${it.label}</label></td>
-      <td class="num">${it.value.toLocaleString()}</td></tr>`).join("")}</tbody></table>`;
-    totals[sel] = items.filter(it => calcPicked.has(m + "|" + it.id)).reduce((s, it) => s + it.value, 0);
-    $(tot).textContent = `Giving: ${totals[sel].toLocaleString()}`;
-    $(list).querySelectorAll("input").forEach(cb => cb.onchange = () => { cb.checked ? calcPicked.add(cb.dataset.id) : calcPicked.delete(cb.dataset.id); drawCalc(); });
-  });
-  const A = totals["calc-a"], B = totals["calc-b"], an = $("calc-a").value, bn = $("calc-b").value;
-  if (!A && !B) { $("calc-verdict").textContent = "Tick players or picks on each side."; return; }
-  const gap = Math.abs(A - B), pct = gap / Math.max(A, B) * 100;
-  $("calc-verdict").textContent = pct < 10 ? `Fair trade: within ${pct.toFixed(0)}% (${gap.toLocaleString()} value).`
-    : `${A > B ? bn : an} gets more value by ${gap.toLocaleString()} (${pct.toFixed(0)}%).`;
-  $("calc-verdict").textContent += ` Using ${srcLabel[valueSrc]} values.`;
+
+// the players a team would have to cut to fit everyone in: its least valuable ones
+function forcedCuts(m, out, inc){
+  const gone = new Set(out.map(x => x.id)), stay = D.rosters.filter(r => r.manager === m && inLineup(r) && !gone.has("p" + r.player_id));
+  const pool = [...stay, ...inc.filter(x => x.row).map(x => x.row)], n = pool.length - (activeLimit[m] || 99);
+  return n > 0 && inc.some(x => x.row) ? pool.sort((a, b) => rosterVal(a) - rosterVal(b)).slice(0, n) : [];
+}
+// what each side really ends up with: a gives ga, b gives gb
+function weigh(a, b, ga, gb){
+  const side = (m, out, inc) => { const cuts = forcedCuts(m, out, inc), listed = sum(inc.map(x => x.value)), star = worth(inc.map(x => x.value)), cost = sum(cuts.map(rosterVal));
+    return {m, out, inc, cuts, listed, star, cost, net: Math.max(0, star - cost)}; };
+  const A = side(a, ga, gb), B = side(b, gb, ga), top = Math.max(A.net, B.net, 1);
+  return {A, B, gap: Math.abs(A.net - B.net), pct: Math.abs(A.net - B.net) / top * 100, win: A.net >= B.net ? A : B, lose: A.net >= B.net ? B : A};
+}
+
+// best weekly lineup from a list of roster rows; ready = only players with an upcoming projection
+function lineupPoints(rows, ready){
+  const can = rows.filter(r => +r.week_points && (!ready || r.points_from === "projection")).sort((a, b) => b.week_points - a.week_points), used = new Set();
+  const OK = {FLEX: ["RB", "WR", "TE"], WRRB_FLEX: ["RB", "WR"], REC_FLEX: ["WR", "TE"], SUPER_FLEX: ["QB", "RB", "WR", "TE"]};
+  return sum([...D.slots].sort((a, b) => (OK[a] || [a]).length - (OK[b] || [b]).length).map(s => { const p = can.find(r => !used.has(r) && (OK[s] || [s]).includes(r.position)); if (p) used.add(p); return p ? +p.week_points : 0; }));
+}
+// a team before and after the trade
+function effect(s){
+  const gone = new Set(s.out.map(x => x.id)), cut = new Set(s.cuts), before = D.rosters.filter(r => r.manager === s.m);
+  const after = [...before.filter(r => !gone.has("p" + r.player_id)), ...s.inc.filter(x => x.row).map(x => x.row)].filter(r => !cut.has(r));
+  const other = s.other, theirs = [...D.rosters.filter(r => r.manager === other.m && !other.out.some(x => x.id === "p" + r.player_id)), ...other.inc.filter(x => x.row).map(x => x.row)];
+  const total = (rows, p) => sum(rows.filter(r => r.position === p).map(rosterVal)), teams = Object.keys(activeLimit);
+  const rank = (p, mine, them) => 1 + teams.filter(t => t !== s.m && total(t === other.m ? them : D.rosters.filter(r => r.manager === t), p) > total(mine, p)).length;
+  const theirsNow = D.rosters.filter(r => r.manager === other.m), ages = rows => { const a = rows.filter(r => num(r.age)).map(r => +r.age); return a.length ? sum(a) / a.length : 0; };
+  const mk = [assetsOf(s.m).filter(x => x.pick), null]; mk[1] = [...mk[0].filter(x => !gone.has(x.id)), ...s.inc.filter(x => x.pick)];
+  const season = D.rosters.some(r => r.points_from === "projection");
+  return {pts: [lineupPoints(before), lineupPoints(after)], ready: season ? [lineupPoints(before, 1), lineupPoints(after, 1)] : null, age: [ages(before), ages(after)],
+    pos: ["QB", "RB", "WR", "TE"].map(p => ({p, v: [total(before, p), total(after, p)], r: [rank(p, before, theirsNow), rank(p, after, theirs)]})),
+    picks: mk.map(l => l.length), firsts: mk.map(l => l.filter(x => x.pick === 1).length), pickVal: mk.map(l => sum(l.map(x => x.value))),
+    future: sum(s.inc.filter(x => x.young).map(x => x.value)) - sum(s.out.filter(x => x.young).map(x => x.value))};
+}
+
+// one or two pieces that would make a lopsided deal even
+function evenOut(w){
+  const giver = w.win, tryIt = (add, drop) => { const g = [...giver.out, ...add], l = w.lose.out.filter(x => x !== drop); return weigh(giver.m, w.lose.m, g, l).pct; };
+  const spare = assetsOf(giver.m).filter(x => x.value >= 100 && !giver.out.some(y => y.id === x.id)), found = [];
+  spare.forEach(x => found.push({add: [x], pct: tryIt([x])}));
+  if (w.lose.out.length > 1) w.lose.out.forEach(x => found.push({add: [], drop: x, pct: tryIt([], x)}));
+  let good = found.filter(f => f.pct < 6);
+  if (good.length < 2) { const l = spare.slice(0, 26); for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) { const pct = tryIt([l[i], l[j]]); if (pct < 5) good.push({add: [l[i], l[j]], pct}); } }
+  const used = new Set();   // show different ideas, not the same player three times
+  return good.sort((a, b) => a.add.length - b.add.length || a.pct - b.pct).filter(f => { const k = f.add.map(x => x.id); if (k.some(x => used.has(x))) return false; k.forEach(x => used.add(x)); return true; }).slice(0, 4);
+}
+
+// how the other manager may see it: reasons for and against, from the values, their roster and their scouting report
+function theirView(s, e){
+  const yes = [], no = [], x = (D.scouting || []).find(r => r.manager === s.m), has = t => x && x.traits.some(y => y.t.includes(t) && !y.t.includes("not lately") && !y.t.startsWith("Used to"));
+  const names = l => l.map(y => y.name).join(" and "), edge = (s.net - s.other.net) / Math.max(s.net, s.other.net, 1) * 100;
+  if (edge >= 5) yes.push(`They come out ahead on value by ${edge.toFixed(0)}%.`); else if (edge <= -5) no.push(`They come out behind on value by ${(-edge).toFixed(0)}%.`);
+  const d = (e.ready || e.pts)[1] - (e.ready || e.pts)[0], state = x ? x.state : "";
+  if (d >= 1) yes.push(`Their weekly lineup improves by ${d.toFixed(1)} points${state === "Contending" ? ", and they're contending" : ""}.`);
+  if (d <= -1) (state === "Struggling" ? yes : no).push(state === "Struggling" ? `They lose ${(-d).toFixed(1)} points a week, but they're out of the race, so that matters less.` : `Their weekly lineup drops by ${(-d).toFixed(1)} points.`);
+  e.pos.forEach(p => { const diff = p.v[1] - p.v[0]; if (Math.abs(diff) < 500) return;
+    if (diff > 0 && p.r[0] >= 8) yes.push(`It helps a weak spot: they're ${p.r[0]} of ${Object.keys(activeLimit).length} at ${p.p}.`);
+    if (diff < 0 && p.r[0] <= 3) yes.push(`They have ${p.p}s to spare: ${p.r[0]} of ${Object.keys(activeLimit).length} at the position.`);
+    if (diff < 0 && p.r[0] >= 8) no.push(`They're already thin at ${p.p} (${p.r[0]} of ${Object.keys(activeLimit).length}).`); });
+  const pk = sum(s.inc.filter(y => y.pick).map(y => y.value)) - sum(s.out.filter(y => y.pick).map(y => y.value));
+  if (has("Collects picks") && pk) (pk > 0 ? yes : no).push(pk > 0 ? "They like collecting picks, and this gives them more." : "They like collecting picks, and this takes some away.");
+  if (has("Trades picks away") && pk < 0) yes.push("They've been willing to trade picks away.");
+  const age = l => { const a = l.filter(y => y.row && num(y.row.age)).map(y => +y.row.age); return a.length ? sum(a) / a.length : null; }, ai = age(s.inc), ao = age(s.out);
+  if (ai !== null && ao !== null && Math.abs(ai - ao) >= 1) { const older = ai > ao;
+    if (has("Trades for older players")) (older ? yes : no).push(older ? "They usually trade for older players, like here." : "They usually trade for older players, and this makes them younger.");
+    if (has("Trades for younger players")) (older ? no : yes).push(older ? "They usually trade for younger players, and this makes them older." : "They usually trade for younger players, like here."); }
+  const n = s.inc.length - s.out.length;
+  if (n > 0 && has("Likes getting more pieces back")) yes.push("They often take the side with more pieces.");
+  if (n < 0 && has("Packages several pieces for fewer")) yes.push("They often give extra pieces to get the best player.");
+  const fav = x && x.traits.find(t => t.k === "Long-time favorites"), kept = fav ? s.out.filter(y => y.row && fav.e.includes(y.name + " (")) : [];
+  if (kept.length) no.push(`They've held on to ${names(kept)} for years, so expect to pay extra.`);
+  const score = yes.length - no.length + (edge >= 5 ? 1 : edge <= -5 ? -1 : 0);
+  return {yes, no, label: edge <= -15 || score <= -3 ? "Hard sell" : score >= 2 && edge > -10 ? "Worth offering" : "Could go either way"};
+}
+
+function drawCalc(){   // the two lists; the result is drawn by judge()
+  [["calc-a", "a"], ["calc-b", "b"]].forEach(([sel, k]) => { const m = $(sel).value;
+    $(`calc-${k}-list`).innerHTML = `<table><tbody>${assetsOf(m).map(it => `<tr><td><label><input type="checkbox" data-id="${esc(m + "|" + it.id)}" ${calcPicked.has(m + "|" + it.id) ? "checked" : ""}> ${it.label}</label></td>
+      <td class="num">${it.value.toLocaleString()}</td></tr>`).join("")}</tbody></table>`; });
+  judge();
+}
+function judge(){
+  const a = $("calc-a").value, b = $("calc-b").value, chosen = m => assetsOf(m).filter(x => calcPicked.has(m + "|" + x.id)), out = $("calc-more"), say = (t, s = "") => { $("calc-verdict").innerHTML = t + (s ? `<div class="small">${s}</div>` : ""); };
+  document.querySelectorAll("#calc-a-list input,#calc-b-list input").forEach(i => { i.checked = calcPicked.has(i.dataset.id); i.closest("tr").classList.toggle("on", i.checked); });
+  const ga = chosen(a), gb = a === b ? [] : chosen(b);
+  [["a", a, ga], ["b", b, gb]].forEach(([k, m, g]) => { $(`calc-${k}-total`).textContent = `Gives ${nf(sum(g.map(x => x.value)))}`;
+    $(`calc-${k}-picked`).innerHTML = g.map(x => `<button type="button" class="tchip" data-id="${esc(m + "|" + x.id)}" aria-label="Remove ${esc(x.name)}">${esc(x.name)} ×</button>`).join(""); });
+  $("calc-clear").hidden = !ga.length && !gb.length;
+  if (a === b) { say("Pick two different teams."); out.innerHTML = ""; return; }
+  if (!ga.length && !gb.length) { say("Tick players or picks on each side."); out.innerHTML = ""; return; }
+  const w = weigh(a, b, ga, gb), view = b === D.me ? w.B : w.A, them = view === w.A ? w.B : w.A, you = view.m === D.me;
+  w.A.other = w.B; w.B.other = w.A;
+  const who = s => s.m === D.me ? "you" : esc(s.m), Who = s => s.m === D.me ? "You" : esc(s.m), one = !ga.length || !gb.length;
+  const ideas = w.pct >= 5 ? evenOut(w) : [];
+  const ideaHtml = ideas.length ? `<ul class="fix">${ideas.map((f, i) => `<li><span>${f.drop ? `Take out <b>${esc(f.drop.name)}</b>` : `${w.win.m === D.me ? "You add" : `${esc(w.win.m)} adds`} <b>${f.add.map(x => esc(x.name)).join("</b> and <b>")}</b>`} <span class="small">${f.pct < 1 ? "even" : `within ${f.pct.toFixed(0)}%`}</span></span><button type="button" data-fix="${i}">Try it</button></li>`).join("")}</ul>`
+    : `<p class="small">No one or two pieces from ${who(w.win)} would make this even.</p>`;
+  const wire = () => out.querySelectorAll("[data-fix]").forEach(btn => btn.onclick = () => { const f = ideas[btn.dataset.fix];
+    f.add.forEach(x => calcPicked.add(w.win.m + "|" + x.id)); if (f.drop) calcPicked.delete(w.lose.m + "|" + f.drop.id); judge(); });
+  if (one) { say(`Now tick what ${who(ga.length ? w.B : w.A)} would give back.`); out.innerHTML = `<h3>What would be fair in return?</h3>${ideaHtml}`; wire(); return; }
+
+  const e = effect(view), t = effect(them), pts = e.ready || e.pts, d = pts[1] - pts[0], now = d >= 1 ? 1 : d <= -1 ? -1 : 0, later = e.future >= 500 ? 1 : e.future <= -500 ? -1 : 0;
+  const word = {1: "helps", 0: "barely changes", "-1": "hurts"}, team = you ? "you" : esc(view.m), its = you ? "your" : "their";
+  const head = w.pct < 5 ? "Even trade" : w.pct < FAIR ? `Fair trade, slightly better for ${who(w.win)}` : w.pct < 20 ? `Leans toward ${who(w.win)} by ${w.pct.toFixed(0)}%` : `Lopsided: ${who(w.win)} ${w.win.m === D.me ? "win" : "wins"} by ${w.pct.toFixed(0)}%`;
+  const both = now === later ? (now ? `It ${word[now]} ${team} now and later` : `It barely changes ${its} lineup or future`) : `It ${word[now]} ${team} now and ${word[later]} ${its === "your" ? "your" : "their"} future`;
+  say(head, `${both}: ${signedN(d, 1)} points a week, ${signedN(e.future)} in picks and young players.`);
+
+  const v = theirView(them, t), li = l => l.map(x => `<li>${esc(x)}</li>`).join(""), T = Object.keys(activeLimit).length;
+  const row = (l, x, y, diff, good) => `<tr><td>${l}</td><td class="num">${x}</td><td class="num">${y}</td><td class="num ${good > 0 ? "up" : good < 0 ? "down" : ""}">${diff}</td></tr>`, change = (x, y, dd = 0) => Math.abs(y - x) < (dd ? .05 : .5) ? "–" : signedN(y - x, dd), sg = (x, y) => Math.abs(y - x) < .05 ? 0 : Math.sign(y - x);
+  const math = s => `<tr><td>${Who(s)} ${s.m === D.me ? "get" : "gets"}</td><td class="num">${nf(s.listed)}</td><td class="num">${s.star === s.listed ? "–" : signedN(s.star - s.listed)}</td><td class="num">${s.cost ? signedN(-s.cost) : "–"}</td><td class="num"><b>${nf(s.net)}</b></td></tr>`;
+  const cutLine = s => s.cuts.length ? `<p class="small">${Who(s)} would have to cut ${esc(s.cuts.map(r => r.player).join(", "))} to make room.</p>` : "";
+  const hurt = view.inc.concat(view.out).filter(x => x.row && x.row.points_from === "season" && e.ready).map(x => x.name), blank = view.inc.concat(view.out).filter(x => x.row && !+x.row.week_points).map(x => x.name);
+  out.innerHTML = `${w.pct >= 5 ? `<h3>Even it out</h3>${ideaHtml}` : ""}
+    <h3>What it does for ${you ? "your team" : esc(view.m)}</h3><table class="tcalc"><thead><tr><th></th><th class="num">Before</th><th class="num">After</th><th class="num">Change</th></tr></thead><tbody>
+      ${row(e.ready ? "Lineup points now" : "Lineup points a week", pts[0].toFixed(1), pts[1].toFixed(1), change(pts[0], pts[1], 1), sg(...pts))}
+      ${e.ready && Math.abs((e.pts[1] - e.pts[0]) - d) >= .5 ? row("With everyone healthy", e.pts[0].toFixed(1), e.pts[1].toFixed(1), change(...e.pts, 1), sg(...e.pts)) : ""}
+      ${e.pos.filter(p => Math.abs(p.v[1] - p.v[0]) >= 1).map(p => row(`${p.p} value`, `${nf(p.v[0])}<div class="small">${p.r[0]} of ${T}</div>`, `${nf(p.v[1])}<div class="small">${p.r[1]} of ${T}</div>`, change(...p.v), sg(...p.v))).join("")}
+      ${row("Future picks", `${e.picks[0]}<div class="small">${e.firsts[0]} first${e.firsts[0] === 1 ? "" : "s"}</div>`, `${e.picks[1]}<div class="small">${e.firsts[1]} first${e.firsts[1] === 1 ? "" : "s"}</div>`, change(...e.pickVal), sg(...e.pickVal))}
+      ${row("Average age", e.age[0].toFixed(1), e.age[1].toFixed(1), change(...e.age, 1), 0)}</tbody></table>
+    ${hurt.length ? `<p class="small">${esc(hurt.join(", "))}: no upcoming projection, so left out of “Lineup points now”.</p>` : ""}${blank.length ? `<p class="small">No scoring numbers for ${esc(blank.join(", "))}, so lineup points don't include them.</p>` : ""}
+    <h3>${them.m === D.me ? "How you may see it" : `How ${esc(them.m)} may see it`}: ${v.label}</h3>
+    ${v.yes.length ? `<p class="small lead2">Reasons to say yes</p><ul class="scout">${li(v.yes)}</ul>` : ""}${v.no.length ? `<p class="small lead2">Reasons to say no</p><ul class="scout">${li(v.no)}</ul>` : ""}
+    ${!v.yes.length && !v.no.length ? '<p class="small">Nothing in their roster or history points either way.</p>' : ""}
+    <details class="scout-more"><summary>How the value was worked out</summary><table class="tcalc"><thead><tr><th></th><th class="num">Listed</th><th class="num">Star</th><th class="num">Cuts</th><th class="num">Counts as</th></tr></thead><tbody>${math(view)}${math(them)}</tbody></table>
+      ${cutLine(view)}${cutLine(them)}<p class="small">Star: several smaller pieces count for less than one great player. Cuts: the value of players dropped to fit the roster. ${srcLabel[valueSrc]} values. “Future” counts picks, players 25 or younger and quarterbacks 28 or younger.</p></details>`;
+  wire();
 }
 $("calc-a").onchange = $("calc-b").onchange = drawCalc;
+["calc-a-list", "calc-b-list"].forEach(id => $(id).onchange = e => { const i = e.target; i.checked ? calcPicked.add(i.dataset.id) : calcPicked.delete(i.dataset.id); judge(); });
+["calc-a-picked", "calc-b-picked"].forEach(id => $(id).onclick = e => { const b = e.target.closest("button"); if (b) { calcPicked.delete(b.dataset.id); judge(); } });
+$("calc-clear").onclick = () => { calcPicked.clear(); judge(); };
 
 // ================= weekly recap
 function renderRecap(){
