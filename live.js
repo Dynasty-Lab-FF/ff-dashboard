@@ -60,12 +60,28 @@
     return out;
   }
 
-  // ---- rosters: move players who changed teams since this morning's update
-  function applyRosters(rosters){
+  // ---- rosters and future picks: move whatever changed teams since this morning's update
+  const rowOf = {}; D.rosters.forEach(r => rowOf[r.player_id] = r);   // kept so a dropped player who gets picked up again keeps his numbers
+  const weekPoints = id => { const p = Object.values(L.proj).map(w => w[id]).filter(Boolean); return p.length ? round1(p.reduce((s, v) => s + v, 0) / p.length) : ""; };
+  function applyPicks(traded){   // Sleeper lists only picks that were traded; every other pick is still with its first owner
+    if (!Array.isArray(traded) || !traded.length) return false;
+    const owner = {}; let changed = false;
+    for (const t of traded) { const from = L.teams[t.roster_id], to = L.teams[t.owner_id]; if (from && to) owner[`${t.season}-${t.round}-${from.name}`] = to.name; }
+    for (const f of D.future) { const now = owner[`${f.season}-${f.round}-${f.original_owner}`] || f.original_owner;
+      if (now !== f.current_owner) { f.current_owner = now; changed = true; } }
+    return changed;
+  }
+  function applyRosters(rosters, traded){
+    const picksMoved = applyPicks(traded), playersMoved = movePlayers(rosters);
+    if (picksMoved || playersMoved) renderRosters();
+    if (playersMoved) renderFreeAgents();
+    recheckCalc(picksMoved || playersMoved, `${traded ? "Rosters and picks" : "Rosters"} checked at ${new Date().toLocaleTimeString([], {hour: "numeric", minute: "2-digit"})}.`);
+  }
+  function movePlayers(rosters){   // true if anyone moved
     const where = {};
     for (const r of rosters) { const team = L.teams[r.roster_id]; if (!team) continue;
       for (const p of r.players || []) where[p] = {manager: team.name, slot: (r.reserve || []).includes(p) ? "IR" : (r.taxi || []).includes(p) ? "taxi" : (r.starters || []).includes(p) ? "starter" : "bench"}; }
-    if (!Object.keys(where).length) return;
+    if (!Object.keys(where).length) return false;
     let changed = false;
     const known = new Set(D.rosters.map(r => r.player_id));
     const kept = D.rosters.filter(r => where[r.player_id]);
@@ -73,15 +89,18 @@
     for (const r of kept) { const w = where[r.player_id];
       if (r.manager !== w.manager || r.slot !== w.slot) { r.manager = w.manager; r.slot = w.slot; changed = true; } }
     for (const id in where) if (!known.has(id)) {
+      changed = true;
+      if (rowOf[id]) { kept.push(Object.assign(rowOf[id], where[id])); continue; }
       const p = L.players[id] || ["Player " + id, "", "", ""], f = D.free_agents.find(x => x.player_id === id) || {};
-      kept.push({manager: where[id].manager, slot: where[id].slot, player: p[0], position: p[1], nfl_team: p[2], injury_status: p[3], age: f.age || "",
-        player_id: id, season_started_points: 0, season_total_points: 0, dynasty_value: f.market_value || 0, expert_value: f.expert_value || 0, blend_value: f.value || 0});
-      changed = true; }
-    if (!changed) return;
+      const wp = weekPoints(id);
+      kept.push(rowOf[id] = {manager: where[id].manager, slot: where[id].slot, player: p[0], position: p[1], nfl_team: p[2], injury_status: p[3], age: f.age || "",
+        player_id: id, season_started_points: 0, season_total_points: 0, dynasty_value: f.market_value || 0, expert_value: f.expert_value || 0, blend_value: f.value || 0,
+        week_points: wp, points_from: wp ? "projection" : ""}); }
+    if (!changed) return false;
     D.rosters = kept;
     D.free_agents = D.free_agents.filter(f => !where[f.player_id]);
     D.easy_drops = D.easy_drops.filter(d => kept.some(r => r.manager === D.me && r.player === d.player));
-    renderRosters(); renderFreeAgents();
+    return true;
   }
 
   // ---- matchups
@@ -145,11 +164,15 @@
     if (busy || document.hidden) return;
     busy = true; clearTimeout(timer);
     try {
+      const slow = Date.now() - state.slowAt > 4 * 60e3;   // things that change less often: about every 5 minutes
+      if (slow) {   // all year, because trades don't stop when the season does
+        const [rosters, traded] = await Promise.all([getJson(`${API}/v1/league/${L.league_id}/rosters`), getJson(`${API}/v1/league/${L.league_id}/traded_picks`).catch(() => null)]);
+        applyRosters(rosters, traded);
+        if (L.status === "complete") state.slowAt = Date.now();
+      }
       if (L.status !== "complete") {
-        const slow = Date.now() - state.slowAt > 10 * 60e3;   // things that change rarely: every 10 minutes
         if (slow) {
           state.week = await findWeek();
-          applyRosters(await getJson(`${API}/v1/league/${L.league_id}/rosters`));
           if (state.week >= L.playoff_start) { const [winners, losers] = await Promise.all(["winners", "losers"].map(k => getJson(`${API}/v1/league/${L.league_id}/${k}_bracket`)));
             state.bracket = {winners: winners || [], losers: losers || []}; }
           state.slowAt = Date.now();

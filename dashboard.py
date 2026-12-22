@@ -252,7 +252,7 @@ nav button.on{color:var(--text);border-bottom-color:var(--s1)}
     <div class="grid2" style="margin-bottom:0">
       <div><div class="controls"><select id="calc-a"></select><b id="calc-a-total"></b></div><div class="tchips" id="calc-a-picked"></div><div class="tablewrap" style="max-height:420px" id="calc-a-list"></div></div>
       <div><div class="controls"><select id="calc-b"></select><b id="calc-b-total"></b></div><div class="tchips" id="calc-b-picked"></div><div class="tablewrap" style="max-height:420px" id="calc-b-list"></div></div>
-    </div><div id="calc-verdict" style="font-weight:600;margin:12px 0 0"></div><div id="calc-more"></div><button type="button" id="calc-clear" hidden>Clear trade</button></div>
+    </div><p class="small" id="calc-checked" style="margin:8px 0 0" hidden></p><div id="calc-verdict" style="font-weight:600;margin:12px 0 0"></div><div id="calc-more"></div><button type="button" id="calc-clear" hidden>Clear trade</button></div>
   <div class="grid2">
     <div class="card"><h2>Buy low</h2><p class="note">Rostered players experts value at least 20% above their market (trade) price. Market price is what you'd likely pay.</p><div class="tablewrap" id="t-buy"></div></div>
     <div class="card"><h2>Sell high</h2><p class="note">Rostered players the market values at least 20% above the experts. Others may pay more than experts think they're worth.</p><div class="tablewrap" id="t-sell"></div></div>
@@ -982,9 +982,29 @@ function judge(){
   wire();
 }
 $("calc-a").onchange = $("calc-b").onchange = drawCalc;
-["calc-a-list", "calc-b-list"].forEach(id => $(id).onchange = e => { const i = e.target; i.checked ? calcPicked.add(i.dataset.id) : calcPicked.delete(i.dataset.id); judge(); });
+// phone app: live.js calls this after checking Sleeper. A piece that left the team giving it comes out of the trade.
+let calcMoved = [], calcTime = "";
+function calcNote(){
+  $("calc-checked").hidden = !calcTime;
+  $("calc-checked").innerHTML = calcTime + (calcMoved.length ? ` <b>No longer on that team, so taken out of this trade: ${esc(calcMoved.join(", "))}.</b>` : "");
+}
+function recheckCalc(changed, time){
+  calcTime = time;
+  if (changed) {
+    calcPicked.forEach(k => { const m = k.slice(0, k.lastIndexOf("|")), id = k.slice(m.length + 1);
+      const pick = f => `k${f.season}-${f.round}-${f.original_owner}` === id, ord = {1: "1st", 2: "2nd", 3: "3rd"};
+      if (id[0] === "p" ? D.rosters.some(r => r.manager === m && "p" + r.player_id === id) : D.future.some(f => f.current_owner === m && pick(f))) return;
+      calcPicked.delete(k);
+      const p = D.live && D.live.players[id.slice(1)], f = D.future.find(pick);
+      calcMoved.push(id[0] === "p" ? (p ? p[0] : "a player") : f ? `${f.season} ${ord[f.round] || f.round + "th"} (from ${f.original_owner})` : "a pick"); });
+    const at = ["calc-a-list", "calc-b-list"].map(id => [$(id), $(id).scrollTop]);
+    drawCalc(); at.forEach(([box, y]) => box.scrollTop = y);
+  }
+  calcNote();
+}
+["calc-a-list", "calc-b-list"].forEach(id => $(id).onchange = e => { const i = e.target; i.checked ? calcPicked.add(i.dataset.id) : calcPicked.delete(i.dataset.id); calcMoved = []; calcNote(); judge(); });
 ["calc-a-picked", "calc-b-picked"].forEach(id => $(id).onclick = e => { const b = e.target.closest("button"); if (b) { calcPicked.delete(b.dataset.id); judge(); } });
-$("calc-clear").onclick = () => { calcPicked.clear(); judge(); };
+$("calc-clear").onclick = () => { calcPicked.clear(); calcMoved = []; calcNote(); judge(); };
 
 // ================= weekly recap
 function renderRecap(){
