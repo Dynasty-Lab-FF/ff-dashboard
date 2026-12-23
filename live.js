@@ -4,7 +4,7 @@
 "use strict";
 (() => {
   const L = D.live, API = "https://api.sleeper.app";
-  const state = {week: null, sched: null, bracket: null, proj: null, projAt: 0, slowAt: 0, matchups: null, okAt: null, failed: false};
+  const state = {injury: {}, week: null, sched: null, bracket: null, proj: null, projAt: 0, slowAt: 0, matchups: null, okAt: null, failed: false};
   const getJson = async url => {
     const r = await fetch(url, {cache: "no-store", signal: AbortSignal.timeout(15000)});
     if (!r.ok) throw new Error(r.status + " " + url);
@@ -54,6 +54,7 @@
     const pos = ["QB", "RB", "WR", "TE"].map(p => "position[]=" + p).join("&");
     const rows = await getJson(`${API}/projections/nfl/${L.season}/${week}?season_type=regular&${pos}`), out = {};
     for (const r of rows) { let pts = 0;
+      if (r.player) state.injury[r.player_id] = r.player.injury_status || "";
       for (const k in L.scoring) if (typeof (r.stats || {})[k] === "number") pts += r.stats[k] * L.scoring[k];
       out[r.player_id] = pts; }
     if (!Object.keys(out).length) throw new Error("no projections");
@@ -74,7 +75,7 @@
   function applyRosters(rosters, traded){
     const picksMoved = applyPicks(traded), playersMoved = movePlayers(rosters);
     if (picksMoved || playersMoved) renderRosters();
-    if (playersMoved) renderFreeAgents();
+    if (playersMoved) { renderFreeAgents(); renderTradeIdeas(); }
     recheckCalc(picksMoved || playersMoved, `${traded ? "Rosters and picks" : "Rosters"} checked at ${new Date().toLocaleTimeString([], {hour: "numeric", minute: "2-digit"})}.`);
   }
   function movePlayers(rosters){   // true if anyone moved
@@ -148,7 +149,48 @@
       return {week, matchup: i + 1, game, ...side("team_a", a, pa), ...side("team_b", b, 1 - pa),
         lineups: a.rows.map((r, j) => [r[0], r[1], (b.rows[j] || [])[1]])};
     });
-    renderMatchups();
+    renderMatchups(); checkLineup();
+  }
+
+  // ---- your lineup against the best one you could still set: players whose games have started stay put
+  const BAD = new Set(["Out", "IR", "Sus", "Suspended", "PUP", "NA", "DNR", "COV"]), RISKY = new Set(["Doubtful", "Questionable"]);   // same lists as reports.py
+  const FITS = {FLEX: ["RB", "WR", "TE"], WRRB_FLEX: ["RB", "WR"], REC_FLEX: ["WR", "TE"], SUPER_FLEX: ["QB", "RB", "WR", "TE"]}, fits = s => FITS[s] || [s];
+  function checkLineup(){
+    const mine = state.matchups.find(m => (L.teams[m.roster_id] || {}).name === D.me);
+    if (!state.proj || !state.games || !mine || !(mine.starters || []).length) return;   // without game clocks we can't tell who is locked, so keep the last check
+    const real = id => id && id !== "0", p = id => L.players[id] || ["Player " + id, "", "", ""], game = id => state.games[p(id)[2]];
+    const locked = id => { const g = game(id); return !!g && g.phase !== "pre"; }, pts = id => !real(id) || BAD.has(p(id)[3]) || !game(id) ? 0 : state.proj[id] || 0;
+    const now = mine.starters.map((id, i) => ({id, slot: L.slots[i] || ""})), open = now.filter(s => !real(s.id) || !locked(s.id));
+    const bench = D.rosters.filter(r => r.manager === D.me && r.slot !== "IR" && r.slot !== "taxi" && !locked(r.player_id)).map(r => r.player_id);
+    const starting = new Set(now.map(s => s.id)), used = new Set(), pool = [...new Set([...open.map(s => s.id).filter(real), ...bench])].sort((a, b) => pts(b) - pts(a) || starting.has(b) - starting.has(a));
+    [...open].sort((a, b) => fits(a.slot).length - fits(b.slot).length).forEach(s => {   // strictest slots first, then flex
+      const best = pool.find(id => !used.has(id) && pts(id) > 0 && fits(s.slot).includes(p(id)[1])); if (best) { used.add(best); s.best = best; } });
+    const gain = open.reduce((t, s) => t + pts(s.best) - pts(s.id), 0), total = now.reduce((t, s) => t + (open.includes(s) ? pts(s.id) : 0), 0);
+    const ins = open.filter(s => s.best && !starting.has(s.best)).map(s => s.best), outs = open.filter(s => !used.has(s.id)), swaps = [];
+    let shuffle = false;
+    if (gain >= 0.5) ins.sort((a, b) => pts(b) - pts(a)).forEach(id => {
+      const at = Math.max(0, outs.findIndex(s => fits(s.slot).includes(p(id)[1]))), out = outs.splice(at, 1)[0];
+      if (out && !fits(out.slot).includes(p(id)[1])) shuffle = true;
+      swaps.push(`Start ${p(id)[0]} (${pts(id).toFixed(1)}) over ${out && real(out.id) ? `${p(out.id)[0]} (${pts(out.id).toFixed(1)})` : "an empty slot"}`); });
+    const empty = now.filter(s => !real(s.id)).length, warn = empty ? [`${empty} empty starting slot${empty > 1 ? "s" : ""}`] : [];
+    open.filter(s => real(s.id)).forEach(({id}) => { const st = p(id)[3];
+      if (BAD.has(st) || RISKY.has(st)) warn.push(`${p(id)[0]} is ${st}`); else if (!pts(id)) warn.push(`${p(id)[0]} has no projection (bye week or not playing)`); });
+    D.lineups = [{week: state.week, manager: D.me, current_lineup_projected: round1(total), best_lineup_projected: round1(total + gain), possible_gain: swaps.length ? gain.toFixed(1) : "0",
+      warnings: warn.join("; "), suggested_changes: swaps.join("; "), shuffle, checked: new Date().toLocaleTimeString([], {hour: "numeric", minute: "2-digit"})}];
+    drawLineupCheck();
+  }
+  // fresh projections also bring today's injury news
+  function applyProjections(proj){
+    state.proj = proj; state.projAt = Date.now();
+    let changed = false;
+    for (const id in state.injury) if (L.players[id]) L.players[id][3] = state.injury[id];
+    for (const r of [...D.rosters, ...D.free_agents, ...(D.signals || [])]) { const s = state.injury[r.player_id];
+      if (s !== undefined && s !== (r.injury_status || "")) { r.injury_status = s; changed = true; } }
+    const old = L.proj[state.week] || {}, moved = D.rosters.some(r => r.manager === D.me && round1(old[r.player_id] || 0) !== round1(proj[r.player_id] || 0));
+    L.proj[state.week] = proj;
+    draw();
+    if (changed || moved) renderRosters();
+    if (changed) { renderFreeAgents(); renderSignals(); recheckCalc(true, calcTime); }
   }
 
   const playing = () => state.games && Object.values(state.games).some(g => g.phase === "in");
@@ -181,7 +223,7 @@
           const [m, g] = await Promise.all([getJson(`${API}/v1/league/${L.league_id}/matchups/${state.week}`), getGames(state.week).catch(() => null)]);
           state.matchups = m; state.games = g || state.games;
           draw();
-          if (Date.now() - state.projAt > 30 * 60e3) getProjections(state.week).then(p => { state.proj = p; state.projAt = Date.now(); draw(); }).catch(() => {});
+          if (Date.now() - state.projAt > 10 * 60e3) await getProjections(state.week).then(applyProjections).catch(e => console.warn("projections:", e.message));
         }
       }
       state.okAt = new Date(); state.failed = false;

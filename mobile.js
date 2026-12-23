@@ -28,8 +28,8 @@
     "t-faab": {t: M, s: r => +r.open_spots ? `${esc(r.open_spots)} open roster spot${r.open_spots === "1" ? "" : "s"}` : "roster full", r: r => ["$" + esc(r.faab_left), "left"], used: ["manager", "faab_left", "open_spots"], n: 10},
     "t-risers": {t: r => esc(r.player), s: r => dot(mlink(r.manager), "now " + comma(r.value_now)), r: r => [`<span class="up">+${comma(r.change_30_days)}</span>`, "30 days"], used: ["player", "position", "manager", "value_now", "change_30_days"], n: 15},
     "t-fallers": {t: r => esc(r.player), s: r => dot(mlink(r.manager), "now " + comma(r.value_now)), r: r => [`<span class="down">${comma(r.change_30_days)}</span>`, "30 days"], used: ["player", "position", "manager", "value_now", "change_30_days"], n: 15},
-    "t-buy": {t: r => esc(r.player), s: r => dot(mlink(r.manager)), r: r => ["+" + r.gap_pct + "%", "experts higher"], used: ["player", "position", "manager", "gap_pct"], n: 10},
-    "t-sell": {t: r => esc(r.player), s: r => dot(mlink(r.manager)), r: r => [r.gap_pct + "%", "experts lower"], used: ["player", "position", "manager", "gap_pct"], n: 10},
+    "t-buy": {t: r => esc(r.player), s: r => dot(mlink(r.manager), inj(r)), r: r => ["+" + r.gap_pct + "%", "experts higher"], used: ["player", "position", "manager", "gap_pct"], n: 10},
+    "t-sell": {t: r => esc(r.player), s: r => dot(mlink(r.manager), inj(r)), r: r => [r.gap_pct + "%", "experts lower"], used: ["player", "position", "manager", "gap_pct"], n: 10},
     "t-ideas": {t: r => "Get " + esc(r.you_get), s: r => `Give ${esc(r.you_give)}<br>with ${mlink(r.partner)}`, r: r => [r.gap_pct + "%", "gap"], used: ["you_get", "you_give", "partner", "gap_pct"], n: 10},
     "t-teamvalues": {lead: r => r.rank, t: M, s: r => esc(r.most_valuable_player), r: r => [comma(r.total_value), "total"], used: ["rank", "manager", "most_valuable_player", "total_value"], n: 10},
     "t-ages": {t: M, s: r => `production-weighted ${esc(r.production_weighted_age)}`, r: r => [r.avg_age, "avg age"], used: ["manager", "avg_age", "production_weighted_age"], n: 10},
@@ -109,7 +109,6 @@
     ["standings", "All-time standings", "Every manager's career record", [card("t-standings")]],
     ["managers", "Manager profiles", "Rivals, best trades and draft picks", [$("prof-mgr").closest(".controls"), $("profile")]],
     ["rosters", "All rosters", "Every team, roster ages and future picks", [card("roster-view"), card("t-ages"), card("t-future")]],
-    ["lineups", "Lineup help", "Suggested swaps for every team", [card("t-lineups")]],
     ["records", "Record book", "The league's highs and lows", [card("my-records"), $("rec-mine").closest(".controls"), $("rec-grid"), document.querySelector("#records > p.small")]],
     ["seasons", "Season by season", "Final standings for each year", [card("t-seasons")]],
     ["h2h", "Head-to-head", "One manager against everyone", [el("div", "card", `<div class="controls"><label>Manager <select id="hh-mgr"></select></label></div><div id="hh-list"></div>`)]],
@@ -224,16 +223,22 @@
   $("ask-share").onclick = () => navigator.share({text: buildBriefing($("ask-q").value)}).catch(e => { if (e.name !== "AbortError") askSay("Sharing didn't work. Try Copy only.", true); });
 
   // ================= My Team
+  function drawLine(){
+    const line = D.lineups.find(isMe);
+    $("tm-line").innerHTML = !line ? '<p class="small">No upcoming game to check.</p>' : `<div class="small">${+line.possible_gain > 0 ? `Changing your lineup could add <b class="up">${esc(line.possible_gain)}</b> projected points.` : line.warnings ? "No better option on your bench right now." : "Your lineup is already your best projected one."} ${line.checked ? `Checked at ${esc(line.checked)}.` : "Checked in the last daily update."}</div>`
+      + (+line.possible_gain > 0 ? line.suggested_changes.split("; ").map(s => `<div class="swap">${esc(s)}</div>`).join("") : "") + (line.shuffle ? '<p class="small">You may need to move a player to another slot to make this fit.</p>' : "");
+  }
   function renderTeam(){
-    const mine = D.rosters.filter(isMe), line = D.lineups.find(isMe), wk = Object.keys(D.live.proj)[0], proj = D.live.proj[wk] || {};
-    $("tm-line").innerHTML = !line ? '<p class="small">No upcoming game to check.</p>' : `<div class="small">${+line.possible_gain > 0 ? `Changing your lineup could add <b class="up">${esc(line.possible_gain)}</b> projected points.` : "Your lineup is already your best projected one."} Checked in this morning's update.</div>`
-      + (+line.possible_gain > 0 ? line.suggested_changes.split("; ").map(s => `<div class="swap">${esc(s)}</div>`).join("") : "");
+    drawLine();
+    const mine = D.rosters.filter(isMe), wk = Object.keys(D.live.proj)[0], proj = D.live.proj[wk] || {};
     const order = {starter: 0, bench: 1, IR: 2, taxi: 3}, label = {starter: "Starters", bench: "Bench", IR: "Injured reserve", taxi: "Taxi squad"};
     const pos = p => (POS.indexOf(p) + 9) % 9;
+    const open = new Set([...$("tm-roster").querySelectorAll("details[open] .ttl")].map(t => t.textContent));   // keep opened rows open
     $("tm-roster").innerHTML = Object.keys(order).map(slot => { const g = mine.filter(r => r.slot === slot).sort((a, b) => pos(a.position) - pos(b.position) || (proj[b.player_id] || 0) - (proj[a.player_id] || 0));
       return g.length ? `<div class="grp">${label[slot]} (${g.length})</div><div class="rows">${g.map(r => rowHtml({pos: r.position, title: esc(r.player), sub: dot(esc(r.nfl_team), r.age && "age " + esc(r.age), inj(r)),
         right: wk ? [dec(proj[r.player_id] || 0), "proj"] : [comma(r.blend_value), "value"],
         extra: [["Dynasty value (blend)", comma(r.blend_value)], ["Market value", comma(r.dynasty_value)], ["Expert value", comma(r.expert_value)], ["Points this season", dec(r.season_total_points)], ["Points in your lineup", dec(r.season_started_points)]]})).join("")}</div>` : ""; }).join("");
+    $("tm-roster").querySelectorAll("details").forEach(d => d.open = open.has(d.querySelector(".ttl").textContent));
     const ord = n => ({1: "1st", 2: "2nd", 3: "3rd"}[n] || n + "th"), years = {};
     D.future.filter(f => f.current_owner === D.me).forEach(f => (years[f.season] = years[f.season] || []).push(f));
     $("tm-picks").innerHTML = `<div class="rows">${Object.keys(years).sort().map(y => rowHtml({title: y, right: [years[y].length, "picks"],
@@ -332,6 +337,7 @@
   const drawWeek = renderWeek;
   renderWeek = function(){ const h = $("week-title"), b = h.querySelector(".info"); drawWeek(); if (b && !h.contains(b)) h.append(b); };
   renderRosters = after(renderRosters, renderTeam);
+  drawLineupCheck = after(drawLineupCheck, drawLine);
   renderFreeAgents = after(renderFreeAgents, runSearch);
   const drawProfile = renderProfile;
   renderProfile = function(){ drawProfile(); tidy($("profile"));

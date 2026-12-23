@@ -50,6 +50,7 @@ def prepare(data, reports):
         if not data[need]:   # a download failed: stop here, so yesterday's app stays up
             raise SystemExit(f"Not building the app: no {need} data.")
     data["live"] = json.loads((reports / "live_setup.json").read_text(encoding="utf-8"))
+    data["lineups"] = [r for r in data["lineups"] if r["manager"] == data["me"]]   # don't show rivals how to fix their lineups
     names = public_names(data["managers"])
     pattern = re.compile("|".join(re.escape(n) for n in sorted(names, key=len, reverse=True)))
     swap = lambda s: pattern.sub(lambda m: names[m.group()], s)

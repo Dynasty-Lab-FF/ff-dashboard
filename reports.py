@@ -57,7 +57,7 @@ def write_csv(name, rows):
 
 
 def ordinal(n):
-    return {1: "1st", 2: "2nd", 3: "3rd"}.get(n, f"{n}th")
+    return f"{n}" + ("th" if 10 < n % 100 < 14 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th"))
 
 
 # ---------------------------------------------------------------- shared lookups
@@ -999,7 +999,7 @@ if proj_weeks and season_live:
     has_played = lambda pid: nfl_team.get(pid) in played_teams
     injury = {pid: st for pid, st in db.execute(
         "SELECT player_id, json_extract(raw, '$.injury_status') FROM players") if st}
-    BAD_STATUS = {"Out", "IR", "Suspended", "PUP", "NA", "DNR", "COV"}   # won't play
+    BAD_STATUS = {"Out", "IR", "Sus", "Suspended", "PUP", "NA", "DNR", "COV"}   # won't play
     RISKY_STATUS = {"Doubtful", "Questionable"}                         # might not play
     start_slots = [p for p in positions if p in SLOT_OK]   # lineup slots in Sleeper's order
 
@@ -1296,7 +1296,7 @@ if values and has_table("expert_values"):
         gap = (e - m) / m
         if abs(gap) >= 0.2:
             signals.append({"manager": r["manager"], "player": r["player"], "position": r["position"],
-                            "age": r["age"], "market_value": m, "expert_value": e, "gap_pct": round(gap * 100),
+                            "injury_status": r["injury_status"], "player_id": r["player_id"], "age": r["age"], "market_value": m, "expert_value": e, "gap_pct": round(gap * 100),
                             "signal": "buy low (experts higher)" if gap > 0 else "sell high (market higher)"})
     signals.sort(key=lambda s: abs(s["gap_pct"]), reverse=True)
 write_csv("market_vs_experts.csv", signals)
@@ -1382,7 +1382,7 @@ if values and roster_rows:
                                     trade_ideas.append({
                                         "manager": a, "partner": b, "you_give": f"{ga['player']} ({pa})",
                                         "you_get": f"{gb['player']} ({pb})", "give_value": va, "get_value": vb,
-                                        "gap_pct": round(gap * 100),
+                                        "give_ids": ga["player_id"], "get_ids": gb["player_id"], "gap_pct": round(gap * 100),
                                         "why": f"You're {ordinal(rank[pa][a])} at {pa} and {ordinal(rank[pb][a])} at {pb}; "
                                                f"{b} is {ordinal(rank[pa][b])} at {pa} and {ordinal(rank[pb][b])} at {pb}."})
                     # 2-for-1: two depth pieces for one better player
@@ -1401,7 +1401,7 @@ if values and roster_rows:
                                         "manager": a, "partner": b,
                                         "you_give": f"{sp[i]['player']} + {sp[j]['player']} ({pa})",
                                         "you_get": f"{gb['player']} ({pb})", "give_value": v2, "get_value": vb,
-                                        "gap_pct": round(gap * 100),
+                                        "give_ids": f"{sp[i]['player_id']} {sp[j]['player_id']}", "get_ids": gb["player_id"], "gap_pct": round(gap * 100),
                                         "why": f"Consolidate {pa} depth into a better {pb}: you're {ordinal(rank[pb][a])} at {pb}, "
                                                f"{b} is {ordinal(rank[pa][b])} at {pa}."})
     # keep it readable: best few per manager-partner pair, closest values first

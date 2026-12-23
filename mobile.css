@@ -68,6 +68,7 @@ summary.row{cursor:pointer} summary.row::-webkit-details-marker{display:none}
 .lineup summary::-webkit-details-marker{display:none} .lrow{font-size:14px;gap:4px;padding:7px 0} .lp{display:block} .lp b{display:block;font-size:15px} .lrow .lp:last-child{text-align:right}
 #recap-card button{min-height:42px}
 .alert{border-radius:12px;padding:12px 14px;margin-bottom:12px;font-size:14.5px} .banner{border-radius:12px;margin-bottom:12px}
+.tocalc{min-height:42px;width:100%} dl.more dt.long:empty{display:none}
 .swap{padding:9px 0;border-top:1px solid var(--line)} .swap:first-of-type{border-top:0}
 
 /* league menu */

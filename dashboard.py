@@ -254,7 +254,7 @@ nav button.on{color:var(--text);border-bottom-color:var(--s1)}
       <div><div class="controls"><select id="calc-b"></select><b id="calc-b-total"></b></div><div class="tchips" id="calc-b-picked"></div><div class="tablewrap" style="max-height:420px" id="calc-b-list"></div></div>
     </div><p class="small" id="calc-checked" style="margin:8px 0 0" hidden></p><div id="calc-verdict" style="font-weight:600;margin:12px 0 0"></div><div id="calc-more"></div><button type="button" id="calc-clear" hidden>Clear trade</button></div>
   <div class="grid2">
-    <div class="card"><h2>Buy low</h2><p class="note">Rostered players experts value at least 20% above their market (trade) price. Market price is what you'd likely pay.</p><div class="tablewrap" id="t-buy"></div></div>
+    <div class="card"><h2>Buy low</h2><p class="note">Players on other teams that experts value at least 20% above their market (trade) price. Market price is what you'd likely pay. If a player is hurt, the gap may only mean the expert rankings haven't caught up with the news yet.</p><div class="tablewrap" id="t-buy"></div></div>
     <div class="card"><h2>Sell high</h2><p class="note">Rostered players the market values at least 20% above the experts. Others may pay more than experts think they're worth.</p><div class="tablewrap" id="t-sell"></div></div>
   </div>
   <div class="card"><h2>Trade finder</h2><p class="note">Deals where each side sends depth from a position they're strong at to a team that's weaker there, with values within 12%. When two players go for one, the gap includes the calculator's star adjustment. Ranks compare each team's starting-lineup value at that position. Ideas to start a conversation, not guarantees.</p>
@@ -721,6 +721,11 @@ function lineupHtml(m){
   return `<details class="lineup" data-k="${esc(k)}" ${openLineups.has(k) ? "open" : ""}><summary>Lineups</summary>${m.lineups.map(r =>
     `<div class="lrow">${cell(r[1])}<span class="chip">${esc(r[0])}</span>${cell(r[2])}</div>`).join("")}</details>`;
 }
+function drawLineupCheck(){   // the warning about your own lineup; the phone app calls this again after each live check
+  const myLine = D.lineups.find(isMe);
+  $("my-warn").innerHTML = myLine && myLine.warnings
+    ? `<div class="banner warnbanner"><b>⚠ Your lineup:</b> ${esc(myLine.warnings)}</div>` : "";
+}
 function renderWeek(){
   renderMatchups();
   table($("t-lineups"), D.lineups, [
@@ -729,9 +734,7 @@ function renderWeek(){
     {k:"warnings", l:"Warnings", f:r => r.warnings ? `<span class="warn">⚠ ${esc(r.warnings)}</span>` : `<span class="small">none</span>`},
     {k:"suggested_changes", l:"Suggested changes", f:r => `<span class="small">${esc(r.suggested_changes)}</span>`},
   ], {sort:"possible_gain", me:isMe});
-  const myLine = D.lineups.find(isMe);
-  $("my-warn").innerHTML = myLine && myLine.warnings
-    ? `<div class="banner warnbanner"><b>⚠ Your lineup:</b> ${esc(myLine.warnings)}</div>` : "";
+  drawLineupCheck();
   if (D.odds.length && "final_pct" in D.odds[0]) {   // playoffs: Sleeper's real bracket
     $("odds-note").textContent = "The playoff bracket played out 10,000 times, using projections, points already scored this week and each team's score swings. Finished games keep their real result.";
     table($("t-odds"), D.odds, [{k:"manager", l:"Manager", f:M}, {k:"record", l:"Record"}, {k:"status", l:"Status"},
@@ -794,6 +797,15 @@ const teamPl = r => +(valueSrc === "market" ? r.player_value : r[valueSrc + "_pl
 const teamPk = r => +(valueSrc === "market" ? r.pick_value : r[valueSrc + "_pick_value"]);
 const rosterVal = r => +(valueSrc === "market" ? r.dynasty_value : r[valueSrc + "_value"]) || 0;
 const pickVal = r => +(valueSrc === "market" ? r.value : r[valueSrc + "_value"]) || 0;
+function renderSignals(){   // buy low and sell high
+  const sig = (D.signals || []).filter(s => showFormer || statusOf[s.manager] !== "former");
+  const sigCols = [{k:"player", l:"Player", f:r => esc(r.player) + (r.injury_status ? ` <span class="warn">${esc(r.injury_status)}</span>` : "")}, {k:"position", l:"Pos"}, {k:"manager", l:"Owner", f:M},
+    {k:"market_value", l:"Market", num:1, f:r => (+r.market_value).toLocaleString()},
+    {k:"expert_value", l:"Experts", num:1, f:r => (+r.expert_value).toLocaleString()},
+    {k:"gap_pct", l:"Gap", num:1, f:r => (r.gap_pct > 0 ? "+" : "") + r.gap_pct + "%"}];
+  table($("t-buy"), sig.filter(s => +s.gap_pct > 0 && s.manager !== D.me), sigCols, {sort:"gap_pct", me:isMe});
+  table($("t-sell"), sig.filter(s => +s.gap_pct < 0), sigCols, {sort:"gap_pct", dir:1, me:isMe});
+}
 function renderValues(){
   if (!D.team_values.length) { $("values-note").textContent = "No dynasty values downloaded yet."; return; }
   const sel = $("value-src");
@@ -815,13 +827,7 @@ function renderValues(){
     const extra = hasExperts ? `<br><span class="small">Market ${(+r.total_value).toLocaleString()} · Experts ${(+r.expert_total).toLocaleString()}</span>` : "";
     t.onmousemove = e => showTip(e, `<b>${esc(r.manager)}</b> – #${rows.indexOf(r) + 1} (${srcLabel[valueSrc]})<br>Players ${teamPl(r).toLocaleString()}<br>Future picks ${teamPk(r).toLocaleString()}${extra}`);
     t.onmouseleave = hideTip; });
-  const sig = (D.signals || []).filter(s => showFormer || statusOf[s.manager] !== "former");
-  const sigCols = [{k:"player", l:"Player"}, {k:"position", l:"Pos"}, {k:"manager", l:"Owner", f:M},
-    {k:"market_value", l:"Market", num:1, f:r => (+r.market_value).toLocaleString()},
-    {k:"expert_value", l:"Experts", num:1, f:r => (+r.expert_value).toLocaleString()},
-    {k:"gap_pct", l:"Gap", num:1, f:r => (r.gap_pct > 0 ? "+" : "") + r.gap_pct + "%"}];
-  table($("t-buy"), sig.filter(s => +s.gap_pct > 0), sigCols, {sort:"gap_pct", me:isMe});
-  table($("t-sell"), sig.filter(s => +s.gap_pct < 0), sigCols, {sort:"gap_pct", dir:1, me:isMe});
+  renderSignals();
   table($("t-teamvalues"), D.team_values, [
     {k:"rank", l:"#", num:1}, {k:"manager", l:"Manager", f:M}, {k:"total_value", l:"Total", num:1, f:r => (+r.total_value).toLocaleString()},
     ...["QB","RB","WR","TE"].map(p => ({k:p + "_value", l:p, num:1, f:r => (+r[p + "_value"]).toLocaleString()})),
@@ -1026,12 +1032,20 @@ function renderTradeIdeas(){
   const sel = $("ti-mgr"), mgrs = [...new Set((D.trade_ideas || []).map(t => t.manager))].sort((a, b) => a.localeCompare(b));
   if (!mgrs.length) { $("t-ideas").innerHTML = '<p class="small">No balanced trade ideas right now.</p>'; return; }
   if (!sel.options.length) { options(sel, mgrs, "", false); sel.value = mgrs.includes(D.me) ? D.me : mgrs[0]; sel.onchange = renderTradeIdeas; }
-  table($("t-ideas"), D.trade_ideas.filter(t => t.manager === sel.value), [
+  const has = (m, ids) => ids.split(" ").every(id => D.rosters.some(r => r.player_id === id && r.manager === m));   // skip ideas with a player who has moved since
+  table($("t-ideas"), D.trade_ideas.filter(t => t.manager === sel.value && has(t.manager, t.give_ids) && has(t.partner, t.get_ids)), [
     {k:"partner", l:"With", f:r => mlink(r.partner)}, {k:"you_give", l:"You give"}, {k:"you_get", l:"You get"},
     {k:"give_value", l:"Give value", num:1, f:r => (+r.give_value).toLocaleString()}, {k:"get_value", l:"Get value", num:1, f:r => (+r.get_value).toLocaleString()},
-    {k:"gap_pct", l:"Gap", num:1, f:r => r.gap_pct + "%"}, {k:"why", l:"Why it fits", f:r => `<span class="small">${esc(r.why)}</span>`}],
+    {k:"gap_pct", l:"Gap", num:1, f:r => r.gap_pct + "%"}, {k:"why", l:"Why it fits", f:r => `<span class="small">${esc(r.why)}</span>`},
+    {k:"calc", l:"", f:r => `<button type="button" class="tocalc" data-t="${esc(JSON.stringify([r.manager, r.partner, r.give_ids, r.get_ids]))}">Open in calculator</button>`}],
     {sort:"gap_pct", dir:1});
 }
+$("t-ideas").addEventListener("click", e => { const b = e.target.closest(".tocalc"); if (!b) return;
+  const [m, other, give, get] = JSON.parse(b.dataset.t);
+  $("calc-a").value = m; $("calc-b").value = other; calcPicked.clear(); calcMoved = []; calcNote();
+  give.split(" ").forEach(id => calcPicked.add(m + "|p" + id)); get.split(" ").forEach(id => calcPicked.add(other + "|p" + id));
+  drawCalc();
+  if (D.web) openTab("trades-calculator"); else $("calc-a").closest(".card").scrollIntoView({behavior: "smooth"}); });
 function renderMovers(){
   const mv = (D.movers || []).filter(m => showFormer || statusOf[m.manager] !== "former");
   const cols = [{k:"player", l:"Player"}, {k:"position", l:"Pos"}, {k:"manager", l:"Owner", f:M},
